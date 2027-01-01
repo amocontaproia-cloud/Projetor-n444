@@ -1,5 +1,5 @@
 package dev.lusecurity.hymini;
-import android.security.keystore.*;
+
 import java.security.*;
 import java.security.cert.X509Certificate;
 import javax.net.ssl.*;
@@ -16,35 +16,25 @@ class Link {
  static String pin(X509Certificate c)throws Exception{
   return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));
  }
- static SSLServerSocket server()throws Exception{
-  KeyStore k=KeyStore.getInstance("AndroidKeyStore");k.load(null);
-  String a="hymini";
-  if(!k.containsAlias(a)){
-   KeyPairGenerator g=KeyPairGenerator.getInstance("RSA","AndroidKeyStore");
-   g.initialize(new KeyGenParameterSpec.Builder(a,KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_VERIFY)
-    .setKeySize(2048).setDigests("NONE","SHA-256","SHA-384","SHA-512")
-    .setSignaturePaddings("PKCS1","PSS").build());
-   g.generateKeyPair();
-  }
-  X509Certificate cert=(X509Certificate)k.getCertificate(a);
-  PrivateKey key=(PrivateKey)k.getKey(a,null);
-  Hub.id=pin(cert);
-  SSLContext ctx=SSLContext.getInstance("TLS");
-  ctx.init(new KeyManager[]{new X509ExtendedKeyManager(){
-   public String[] getClientAliases(String t,Principal[] p){return null;}
-   public String chooseClientAlias(String[] t,Principal[] p,Socket s){return null;}
-   public String[] getServerAliases(String t,Principal[] p){return "RSA".equals(t)?new String[]{a}:null;}
-   public String chooseServerAlias(String t,Principal[] p,Socket s){return "RSA".equals(t)?a:null;}
-   public String chooseEngineServerAlias(String t,Principal[] p,SSLEngine e){return chooseServerAlias(t,p,null);}
-   public X509Certificate[] getCertificateChain(String name){return new X509Certificate[]{cert};}
-   public PrivateKey getPrivateKey(String name){return key;}
-  }},null,null);
-  SSLServerSocket ss=(SSLServerSocket)ctx.getServerSocketFactory().createServerSocket(PORT);
-  ss.setEnabledProtocols(new String[]{"TLSv1.2"});
-  ss.setEnabledCipherSuites(new String[]{"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"});
-  return ss;
+ static String[] protocols(String[] supported,boolean compat){
+  return !compat&&Arrays.asList(supported).contains("TLSv1.3")?
+   new String[]{"TLSv1.3","TLSv1.2"}:new String[]{"TLSv1.2"};
+ }
+ static class Failure extends IOException {
+  Failure(String message,Exception cause){super(message,cause);}
+ }
+ static String detail(Exception e){
+  Throwable root=e;
+  for(int i=0;i<5 && root.getCause()!=null;i++)root=root.getCause();
+  String msg=root.getMessage();
+  if(msg==null)return root.getClass().getSimpleName();
+  msg=msg.split("\\n")[0].replaceAll("[A-Fa-f0-9]{24,}","…");
+  return root.getClass().getSimpleName()+" · "+msg.substring(0,Math.min(100,msg.length()));
  }
  static String request(String ip,String expected,String auth,String op)throws Exception{
+  return contact(ip,PORT,expected,auth,op,false);
+ }
+ static String contact(String ip,int port,String expected,String auth,String op,boolean compat)throws Exception{
   String[] presented=new String[1];
   SSLContext ctx=SSLContext.getInstance("TLS");
   ctx.init(null,new TrustManager[]{new X509TrustManager(){
@@ -52,20 +42,49 @@ class Link {
    public void checkClientTrusted(X509Certificate[] c,String s)throws java.security.cert.CertificateException{throw new java.security.cert.CertificateException();}
    public void checkServerTrusted(X509Certificate[] c,String s)throws java.security.cert.CertificateException{
     try{presented[0]=pin(c[0]);if(expected.equals(presented[0]))return;}catch(Exception ignored){}
-    throw new java.security.cert.CertificateException();
+    throw new java.security.cert.CertificateException("Identidade diferente");
    }
   }},null);
-  try(SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket()){
-   s.connect(new InetSocketAddress(ip,PORT),1800);s.setSoTimeout(5500);
-   s.setEnabledProtocols(new String[]{"TLSv1.2"});// A manual lookup reads the public fingerprint only. No credentials before pinning.
+  SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket();
+  String phase="Rede";
+  try{
+   s.connect(new InetSocketAddress(ip,port),2500);s.setSoTimeout(5500);
+   phase="TLS";
+   s.setEnabledProtocols(protocols(s.getSupportedProtocols(),compat));
    try{s.startHandshake();}catch(IOException e){
     if(expected.isEmpty() && presented[0]!=null && op.equals("probe"))return presented[0];
+    if(presented[0]!=null&&!expected.equals(presented[0]))throw new Failure("ID diferente. Confira o projetor e refaça a busca.",e);
+    if(!compat&&Arrays.asList(s.getEnabledProtocols()).contains("TLSv1.3")){
+     try{s.close();}catch(Exception ignored){}
+     return contact(ip,port,expected,auth,op,true);
+    }
     throw e;
    }
-   if(expected.isEmpty())throw new IOException();
+   if(expected.isEmpty()||!expected.equals(presented[0]))throw new Failure("Não foi possível confirmar o ID.",null);
+   phase="Envio";
    DataOutputStream out=new DataOutputStream(s.getOutputStream());
    out.writeUTF(auth);out.writeUTF(op);out.flush();
+   phase="Resposta";
    return new DataInputStream(s.getInputStream()).readUTF();
+  }catch(Failure f){throw f;}
+  catch(IOException e){throw new Failure(phase+" · "+detail(e),e);}
+  finally{try{s.close();}catch(IOException ignored){}}
+ }
+ // Exercise the actual device provider and identity before displaying a PIN.
+ static void selfTest(Identity identity)throws Exception{
+  try(SSLServerSocket test=identity.open(InetAddress.getByName("127.0.0.1"),0)){
+   test.setSoTimeout(6500);
+   java.util.concurrent.FutureTask<String> reply=new java.util.concurrent.FutureTask<>(()->
+     contact("127.0.0.1",test.getLocalPort(),identity.fingerprint,"","check",true));
+   new Thread(reply).start();
+   try(SSLSocket client=(SSLSocket)test.accept()){
+    client.setSoTimeout(5500);client.startHandshake();
+    DataInputStream in=new DataInputStream(client.getInputStream());
+    if(!in.readUTF().isEmpty()||!"check".equals(in.readUTF()))throw new IOException("Teste inválido");
+    DataOutputStream out=new DataOutputStream(client.getOutputStream());
+    out.writeUTF("ok");out.flush();
+    if(!"ok".equals(reply.get(6,java.util.concurrent.TimeUnit.SECONDS)))throw new IOException("Sem resposta");
+   }
   }
  }
  static List<InterfaceAddress> lanes()throws Exception{

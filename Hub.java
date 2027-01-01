@@ -18,6 +18,11 @@ public class Hub extends Service {
  SharedPreferences prefs;
  android.net.wifi.WifiManager.MulticastLock lock;
  static volatile boolean ready;
+ static volatile String diagnostic="";
+ static void migrate(SharedPreferences p){
+  if(!p.getBoolean("local-v2",false))
+   p.edit().remove("guest").remove("id").remove("token").remove("ip").putBoolean("local-v2",true).apply();
+ }
  void listenForDiscovery(){
   try{
    android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
@@ -40,7 +45,7 @@ public class Hub extends Service {
  }
  public IBinder onBind(Intent i){return null;}
  public void onCreate(){
-  super.onCreate();prefs=getSharedPreferences("hy",0);
+  super.onCreate();prefs=getSharedPreferences("hy",0);migrate(prefs);
   NotificationManager nm=getSystemService(NotificationManager.class);
   nm.createNotificationChannel(new NotificationChannel("mini","Controle local",NotificationManager.IMPORTANCE_LOW));
   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE);
@@ -53,20 +58,29 @@ public class Hub extends Service {
  void close(){try{if(ss!=null)ss.close();}catch(Exception ignored){}if(udp!=null)udp.close();}
  void serve(){
   try{
-   ss=Link.server();
+   status="Testando conexão local…";
+   Identity local=new Identity(getNoBackupFilesDir());
+   Link.selfTest(local);
+   id=local.fingerprint;
+   ss=local.open(null,Link.PORT);
    if(!running)return;
-   status="";ready=true;listenForDiscovery();
+   status="";diagnostic="";ready=true;listenForDiscovery();
    while(running){
+    String phase="TLS";
     try(Socket client=ss.accept()){
      if(!client.getInetAddress().isSiteLocalAddress())continue;
      client.setSoTimeout(5500);
+     ((javax.net.ssl.SSLSocket)client).startHandshake();
+     diagnostic="";
+     phase="Leitura";
      DataInputStream in=new DataInputStream(client.getInputStream());
      String auth=in.readUTF(), op=in.readUTF();
      DataOutputStream out=new DataOutputStream(client.getOutputStream());
-     out.writeUTF(handle(auth,op));out.flush();
-    }catch(Exception e){if(ss.isClosed())break;}
+     phase="Resposta";
+     out.writeUTF(handle(auth,op));out.flush();phase="Fim";
+    }catch(Exception e){if(ss.isClosed())break;if(!phase.equals("Fim"))diagnostic=phase+" · "+Link.detail(e);}
    }
-  }catch(Exception e){status="Falha ao iniciar • "+e.getClass().getSimpleName();stopSelf();}
+  }catch(Exception e){status="Teste local · "+Link.detail(e);stopSelf();}
   finally{close();}
  }
  void announce(){

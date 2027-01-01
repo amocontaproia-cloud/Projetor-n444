@@ -15,6 +15,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.1.0'
           export KEYSTORE="$RUNNER_TEMP/test.p12" PASS="$(openssl rand -hex 24)"
           keytool -genkeypair -keystore "$KEYSTORE" -alias test -storepass:env PASS -keyalg RSA -validity 3650 -dname "CN=HY Mini Test"
+          mkdir -p "$RUNNER_TEMP/hy-tests"
+          javac -d "$RUNNER_TEMP/hy-tests" Identity.java Link.java tests/Hub.java
+          timeout 25 java -cp "$RUNNER_TEMP/hy-tests" dev.lusecurity.hymini.Hub
           bash build.sh
           test "$(stat -c %s HY-Mini.apk)" -lt 1000000
       - uses: actions/upload-artifact@v4

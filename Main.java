@@ -25,7 +25,7 @@ public class Main extends Activity {
  int screen,version;
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  public void onCreate(Bundle b){
-  super.onCreate(b);p=getSharedPreferences("hy",0);
+  super.onCreate(b);p=getSharedPreferences("hy",0);Hub.migrate(p);
   Configuration c=getResources().getConfiguration();
   wide=c.screenWidthDp>=600;
   tv=(c.uiMode&15)==4||!getPackageManager().hasSystemFeature("android.hardware.touchscreen");
@@ -60,9 +60,10 @@ public class Main extends Activity {
   b.setPadding(dp(6),dp(8),dp(6),dp(8));b.setMinHeight(dp(wide?62:55));
   StateListDrawable bg=new StateListDrawable();
   bg.addState(new int[]{android.R.attr.state_pressed},shape(0xff659dcc));
-  bg.addState(new int[]{android.R.attr.state_focused},shape(white));
+  GradientDrawable focus=shape(0xff21364c);focus.setStroke(dp(2),blue);
+  bg.addState(new int[]{android.R.attr.state_focused},focus);
   bg.addState(new int[]{},shape(main?blue:0xff213043));b.setBackground(bg);
-  b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused},{}},new int[]{dark,main?dark:white}));
+  b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused},{}},new int[]{white,main?dark:white}));
   b.setOnFocusChangeListener((v,f)->v.animate().scaleX(f?1.02f:1).scaleY(f?1.05f:1).setDuration(120).start());
   b.setOnClickListener(v->fn.run());
   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,-2,1);l.setMargins(dp(5),dp(6),dp(5),dp(6));r.addView(b,l);return b;
@@ -99,7 +100,12 @@ public class Main extends Activity {
   b.setLayoutParams(lp);b.setTextSize(16);return b;
  }
  void hostMenu(){
-  new AlertDialog.Builder(this).setItems(new String[]{"Novo código","Ver endereço IP","Ajustes do Android","Desvincular celular","Desligar servidor"},(d,i)->{
+  new AlertDialog.Builder(this).setItems(new String[]{"Novo código","Ver endereço IP","Ajustes do Android","Desvincular celular","Desligar servidor","Diagnóstico"},(d,i)->{
+   if(i==5){
+    String result=Hub.ready?"Teste local concluído.":Hub.status;
+    if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
+    new AlertDialog.Builder(this).setTitle("HY Mini 1.2").setMessage(result).setPositiveButton("OK",null).show();
+   }
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
    if(i==2)settings();
@@ -230,7 +236,8 @@ public class Main extends Activity {
  }
  String reason(Exception e){
   if(e instanceof IllegalArgumentException||e instanceof java.net.UnknownHostException)return "IP inválido. Confira os quatro números.";
-  if(e instanceof javax.net.ssl.SSLException)return "Falha na conexão segura. Atualize os dois aparelhos e confira o ID.";
+  if(e instanceof Link.Failure)return e.getMessage();
+  if(e instanceof javax.net.ssl.SSLException)return "TLS · "+Link.detail(e);
   if(e instanceof java.net.SocketTimeoutException)return "Tempo esgotado. Confira o Wi-Fi e se o projetor está ligado.";
   if(e instanceof java.net.ConnectException)return "Conexão recusada. Abra o HY Mini no projetor.";
   return "Falha de rede ("+e.getClass().getSimpleName()+"). Tente Conectar por IP em Opções.";

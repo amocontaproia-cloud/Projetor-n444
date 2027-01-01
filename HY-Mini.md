@@ -1,6 +1,6 @@
-# HY Mini 1.1
+# HY Mini 1.2
 
-Atualize o aplicativo no projetor e no celular. Se o Android oferecer a opção Atualizar, aceite. Não é preciso apagar os dados da versão 1.0 assinada com a mesma chave.
+Atualize o aplicativo no projetor e no celular. Se o Android oferecer a opção Atualizar, aceite. Não é preciso apagar os dados das versões anteriores assinadas com a mesma chave. A identidade local mudou. Pareie novamente uma vez usando o novo código.
 
 ## Primeira conexão
 
@@ -10,6 +10,11 @@ Atualize o aplicativo no projetor e no celular. Se o Android oferecer a opção 
 4. Inicie um vídeo e teste o volume e a pausa. O player ativo decide se aceita os comandos. Alguns projetores têm volume fixo. Consulte a memória pelo menu do celular.
 
 ## Se houver erro
+
+O projetor testa uma conexão TLS consigo mesmo antes de mostrar o código. Isso confirma o funcionamento local, mas não testa a rede nem o celular. A tela do celular informa se a falha ocorreu na rede, na negociação TLS, no envio ou na resposta. No projetor, Opções > Diagnóstico mostra o resultado local e o último erro. A descoberta manual por IP interrompe uma consulta de certificado sem enviar credenciais e pode aparecer no histórico de diagnóstico até a próxima conexão bem-sucedida.
+
+A identidade TLS é gerada no projetor e a chave de software fica no diretório privado sem backup do aplicativo. O ID exibido é um prefixo da impressão digital do certificado. A cada comando, o celular exige a impressão digital completa salva. A chave de assinatura do APK é separada dessa identidade.
+
 
 A busca automática usa UDP 39184. A conexão manual usa diretamente TCP 39184 com TLS. O roteador precisa permitir a comunicação entre os aparelhos. Redes para visitantes podem isolar clientes mesmo quando os dois aparecem no mesmo Wi-Fi. Não abra portas para a internet. Se o ID for diferente, não envie o código.
 
