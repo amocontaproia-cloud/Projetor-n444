@@ -45,18 +45,24 @@ class Link {
   return ss;
  }
  static String request(String ip,String expected,String auth,String op)throws Exception{
+  String[] presented=new String[1];
   SSLContext ctx=SSLContext.getInstance("TLS");
   ctx.init(null,new TrustManager[]{new X509TrustManager(){
    public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
    public void checkClientTrusted(X509Certificate[] c,String s)throws java.security.cert.CertificateException{throw new java.security.cert.CertificateException();}
    public void checkServerTrusted(X509Certificate[] c,String s)throws java.security.cert.CertificateException{
-    try{if(expected.equals(pin(c[0])))return;}catch(Exception ignored){}
+    try{presented[0]=pin(c[0]);if(expected.equals(presented[0]))return;}catch(Exception ignored){}
     throw new java.security.cert.CertificateException();
    }
   }},null);
   try(SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket()){
-   s.connect(new InetSocketAddress(ip,PORT),1800);s.setSoTimeout(3500);
-   s.setEnabledProtocols(new String[]{"TLSv1.2"});s.startHandshake();
+   s.connect(new InetSocketAddress(ip,PORT),1800);s.setSoTimeout(5500);
+   s.setEnabledProtocols(new String[]{"TLSv1.2"});// A manual lookup reads the public fingerprint only. No credentials before pinning.
+   try{s.startHandshake();}catch(IOException e){
+    if(expected.isEmpty() && presented[0]!=null && op.equals("probe"))return presented[0];
+    throw e;
+   }
+   if(expected.isEmpty())throw new IOException();
    DataOutputStream out=new DataOutputStream(s.getOutputStream());
    out.writeUTF(auth);out.writeUTF(op);out.flush();
    return new DataInputStream(s.getInputStream()).readUTF();
@@ -69,23 +75,22 @@ class Link {
   return list;
  }
  static String[] find(String saved,String manual)throws Exception{
+  if(!manual.isEmpty()){
+   if(!manual.matches("([0-9]{1,3}[.]){3}[0-9]{1,3}")||!InetAddress.getByName(manual).isSiteLocalAddress())throw new IllegalArgumentException();
+   return new String[]{manual,saved.isEmpty()?request(manual,"","","probe"):saved};
+  }
   try(DatagramSocket d=new DatagramSocket()){
    d.setBroadcast(true);d.setSoTimeout(400);
    Set<InetAddress> dest=new HashSet<>();
-   if(manual.isEmpty()){
-    dest.add(InetAddress.getByName("255.255.255.255"));
-    for(InterfaceAddress a:lanes())dest.add(a.getBroadcast());
-   }else{
-    if(!manual.matches("[0-9.]{7,15}")||!InetAddress.getByName(manual).isSiteLocalAddress())throw new IOException();
-    dest.add(InetAddress.getByName(manual));
-   }
+   dest.add(InetAddress.getByName("255.255.255.255"));
+   try{for(InterfaceAddress a:lanes())dest.add(a.getBroadcast());}catch(Exception ignored){}
    byte[] q="HYMINI1?".getBytes("UTF-8");
    for(int i=0;i<5;i++){
     for(InetAddress a:dest)try{d.send(new DatagramPacket(q,q.length,a,PORT));}catch(IOException ignored){}
     DatagramPacket p=new DatagramPacket(new byte[100],100);
     try{d.receive(p);}catch(SocketTimeoutException e){continue;}
     String msg=new String(p.getData(),0,p.getLength(),"UTF-8");
-    if(msg.matches("HYMINI1:[A-F0-9]{64}") && (saved.isEmpty()||saved.equals(msg.substring(8))))
+    if(p.getAddress().isSiteLocalAddress() && msg.matches("HYMINI1:[A-F0-9]{64}") && (saved.isEmpty()||saved.equals(msg.substring(8))))
      return new String[]{p.getAddress().getHostAddress(),msg.substring(8)};
    }
   }

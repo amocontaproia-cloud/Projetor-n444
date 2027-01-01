@@ -16,6 +16,16 @@ public class Hub extends Service {
  volatile ServerSocket ss;
  volatile DatagramSocket udp;
  SharedPreferences prefs;
+ android.net.wifi.WifiManager.MulticastLock lock;
+ static volatile boolean ready;
+ void listenForDiscovery(){
+  try{
+   android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+   if(wifi!=null){lock=wifi.createMulticastLock("HY Mini");lock.acquire();}
+  }catch(Exception ignored){}
+  try{udp=new DatagramSocket(Link.PORT);new Thread(this::announce).start();}
+  catch(Exception e){status="Use o IP em Opções";}
+ }
  static synchronized void generate(){
   attempts=5;until=SystemClock.elapsedRealtime()+180000;
   code=String.format(Locale.US,"%06d",rng.nextInt(1000000));
@@ -39,18 +49,17 @@ public class Hub extends Service {
   new Thread(this::serve).start();
  }
  public int onStartCommand(Intent i,int flags,int start){return START_STICKY;}
- public void onDestroy(){running=false;cancel();close();super.onDestroy();}
+ public void onDestroy(){running=false;ready=false;if(lock!=null&&lock.isHeld())lock.release();cancel();close();super.onDestroy();}
  void close(){try{if(ss!=null)ss.close();}catch(Exception ignored){}if(udp!=null)udp.close();}
  void serve(){
   try{
-   ss=Link.server();udp=new DatagramSocket(Link.PORT);
+   ss=Link.server();
    if(!running)return;
-   status="Servidor ativo";
-   new Thread(this::announce).start();
+   status="";ready=true;listenForDiscovery();
    while(running){
     try(Socket client=ss.accept()){
      if(!client.getInetAddress().isSiteLocalAddress())continue;
-     client.setSoTimeout(3500);
+     client.setSoTimeout(5500);
      DataInputStream in=new DataInputStream(client.getInputStream());
      String auth=in.readUTF(), op=in.readUTF();
      DataOutputStream out=new DataOutputStream(client.getOutputStream());

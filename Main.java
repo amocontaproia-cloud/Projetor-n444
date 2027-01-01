@@ -13,7 +13,11 @@ public class Main extends Activity {
  SharedPreferences p;
  LinearLayout body;
  TextView status,code,info;
- EditText ip,pin;
+ EditText pin;
+ Button connect;
+ boolean busy;
+ String manual="";
+ TextView heading;
  boolean wide,tv;
  String address="",identity="";
  ExecutorService work=Executors.newSingleThreadExecutor();
@@ -33,13 +37,13 @@ public class Main extends Activity {
  void page(int n,String title){
   version++;screen=n;timer.removeCallbacksAndMessages(null);
   ScrollView sc=new ScrollView(this);sc.setFillViewport(true);
-  sc.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff1a3047,dark,0xff0b1018}));
+  sc.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff101720,dark,0xff101720}));
   body=new LinearLayout(this);body.setOrientation(1);body.setGravity(17);
-  int pad=dp(Math.max(18,(getResources().getConfiguration().screenWidthDp-(wide?690:420))/2));
+  int pad=dp(Math.max(18,(getResources().getConfiguration().screenWidthDp-(wide?480:380))/2));
   body.setPadding(pad,dp(24),pad,dp(24));sc.addView(body);setContentView(sc);
-  label("H Y    M I N I     /     "+(n==1?"PROJETOR":n==2?"CONTROLE":"LOCAL"),13,blue);
-  label(title,wide?34:28,white);
-  status=label("",16,0xffbcd0df);
+  busy=false;connect=null;
+  heading=label(title,n==1?22:27,white);
+  status=label("",16,0xffbcd0df);status.setVisibility(View.GONE);
  }
  TextView label(String s,int size,int color){
   TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);
@@ -57,7 +61,7 @@ public class Main extends Activity {
   StateListDrawable bg=new StateListDrawable();
   bg.addState(new int[]{android.R.attr.state_pressed},shape(0xff659dcc));
   bg.addState(new int[]{android.R.attr.state_focused},shape(white));
-  bg.addState(new int[]{},shape(main?blue:0xff273849));b.setBackground(bg);
+  bg.addState(new int[]{},shape(main?blue:0xff213043));b.setBackground(bg);
   b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused},{}},new int[]{dark,main?dark:white}));
   b.setOnFocusChangeListener((v,f)->v.animate().scaleX(f?1.02f:1).scaleY(f?1.05f:1).setDuration(120).start());
   b.setOnClickListener(v->fn.run());
@@ -65,7 +69,7 @@ public class Main extends Activity {
  }
  void choose(){
   page(0,"Onde você está?");
-  status.setText("Use a mesma rede Wi-Fi nos dois aparelhos.");
+  message("Use a mesma rede Wi-Fi nos dois aparelhos.");
   LinearLayout r=row();
   Button h=button(r,"No projetor",tv,this::host);
   Button f=button(wide?r:row(),"No celular",!tv,this::phone);
@@ -73,29 +77,57 @@ public class Main extends Activity {
  }
  void host(){
   p.edit().putBoolean("host",true).putBoolean("phone",false).apply();
-  page(1,"Conecte seu celular");
+  page(1,"Código de conexão");
   if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0 && !p.getBoolean("asked",false)){
    p.edit().putBoolean("asked",true).apply();requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
   }
   try{startForegroundService(new Intent(this,Hub.class));}catch(Exception e){Hub.status="Início bloqueado pelo Android";}
-  if(!p.contains("guest")&&Hub.code.isEmpty())Hub.generate();
-  code=label("",wide?54:42,blue);info=label("",15,white);
-  LinearLayout r=row();
-  button(r,"Novo código",true,Hub::generate).requestFocus();
-  button(r,"Ajustes",false,this::settings);
-  r=row();button(r,"Desvincular",false,()->confirm("Remover o celular salvo?",()->{p.edit().remove("guest").apply();Hub.generate();}));
-  button(r,"Desligar servidor",false,()->{
-   p.edit().putBoolean("host",false).apply();stopService(new Intent(this,Hub.class));choose();
-  });
-  label("O servidor inicia com o Android enquanto este modo estiver ativo.",14,0xffaabbcc);
+  if(!p.contains("guest")&&Hub.until<=SystemClock.elapsedRealtime())Hub.generate();
+  code=label("",wide?88:56,white);
+  code.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
+  code.setSingleLine();code.setAutoSizeTextTypeUniformWithConfiguration(20,wide?88:56,2,2);
+  code.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(wide?135:98)));
+  info=label("",16,0xffafc5df);
+  optionsButton("Opções",this::hostMenu).requestFocus();
   tick();
  }
+ void message(String text){status.setVisibility(View.VISIBLE);status.setText(text);}
+ Button optionsButton(String name,Runnable fn){
+  LinearLayout r=row();r.setPadding(0,dp(15),0,0);
+  Button b=button(r,name,false,fn);
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(170),dp(48));
+  b.setLayoutParams(lp);b.setTextSize(16);return b;
+ }
+ void hostMenu(){
+  new AlertDialog.Builder(this).setItems(new String[]{"Novo código","Ver endereço IP","Ajustes do Android","Desvincular celular","Desligar servidor"},(d,i)->{
+   if(i==0){Hub.generate();tick();}
+   if(i==1)showIp();
+   if(i==2)settings();
+   if(i==3)confirm("Remover o celular salvo?",()->{p.edit().remove("guest").apply();Hub.generate();tick();});
+   if(i==4){p.edit().putBoolean("host",false).apply();stopService(new Intent(this,Hub.class));choose();}
+  }).show();
+ }
+ void showIp(){
+  String value="";
+  try{
+   android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+   android.net.LinkProperties props=cm.getLinkProperties(cm.getActiveNetwork());
+   if(props!=null)for(android.net.LinkAddress a:props.getLinkAddresses())
+    if(a.getAddress() instanceof java.net.Inet4Address && a.getAddress().isSiteLocalAddress())value+=a.getAddress().getHostAddress()+"\n";
+  }catch(Exception ignored){}
+  if(value.isEmpty())try{for(java.net.InterfaceAddress a:Link.lanes())value+=a.getAddress().getHostAddress()+"\n";}catch(Exception ignored){}
+  new AlertDialog.Builder(this).setTitle("IP do projetor").setMessage(value.isEmpty()?"Confira a conexão Wi-Fi":value.trim()).setPositiveButton("OK",null).show();
+ }
  void tick(){
+  timer.removeCallbacksAndMessages(null);
   long sec=(Hub.until-SystemClock.elapsedRealtime())/1000;
   String c=Hub.code;
-  status.setText(Hub.status+"   •   "+Hub.id.substring(0,Math.min(10,Hub.id.length())));
-  code.setText(sec>0&&c.length()==6?c.substring(0,3)+"  "+c.substring(3):p.contains("guest")?"Celular salvo":"Gere um código");
-  info.setText(sec>0?"Compare o identificador e digite o código em até "+sec+" s":Hub.memory(this));
+  boolean active=sec>0&&c.length()==6;
+  String id=Hub.id.substring(0,Math.min(10,Hub.id.length()));
+  heading.setText(active?"Código de conexão":"HY Mini");
+  code.setText(!Hub.ready?"…":active?c.substring(0,3)+" "+c.substring(3):p.contains("guest")?"Celular salvo":"Expirado");
+  info.setText(!Hub.ready?Hub.status:active?"ID  "+id+"     ·     "+String.format(java.util.Locale.US,"%d:%02d",sec/60,sec%60):p.contains("guest")?"Pronto para receber comandos":"Em Opções, escolha Novo código");
+  if(Hub.ready&&!Hub.status.isEmpty())message(Hub.status);else status.setVisibility(View.GONE);
   timer.postDelayed(this::tick,1000);
  }
  void settings(){
@@ -110,64 +142,123 @@ public class Main extends Activity {
  void confirm(String title,Runnable action){
   new AlertDialog.Builder(this).setMessage(title).setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",(d,i)->action.run()).show();
  }
- EditText field(String hint,int type){
-  EditText e=new EditText(this);e.setHint(hint);e.setSingleLine();e.setGravity(17);e.setInputType(type);e.setTextSize(19);body.addView(e,-1,dp(60));return e;
- }
  void phone(){
   p.edit().putBoolean("phone",true).apply();
   boolean saved=p.contains("token");
-  page(2,saved?"Seu projetor":"Encontrar projetor");
+  page(2,saved?"Seu projetor":"Conectar ao projetor");
   if(!saved){
-   label("Confira se o identificador acima é o mesmo da projeção antes de digitar o código.",15,white);
-   pin=field("Código de 6 dígitos",2);
-   button(row(),"Conectar",true,()->{
-    String c=pin.getText().toString();
-    if(!c.matches("[0-9]{6}")||identity.isEmpty()){status.setText("Encontre o projetor e confira o código");return;}
-    send("pair",c);
-   });
+   address=identity=manual="";
+   pin=new EditText(this);pin.setHint("000000");pin.setTextSize(34);pin.setGravity(17);
+   pin.setSingleLine();pin.setInputType(2);pin.setLetterSpacing(.16f);pin.setTextColor(white);pin.setHintTextColor(0xff748594);
+   pin.setBackground(shape(0xff1a2533));pin.setContentDescription("Código de seis dígitos");
+   pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
+   pin.setImeOptions(6);pin.setOnEditorActionListener((v,a,e)->{if(a==6){pair();return true;}return false;});
+   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(-1,dp(84));l.setMargins(dp(5),dp(20),dp(5),dp(10));body.addView(pin,l);
+   connect=button(row(),"Conectar",true,this::pair);
+   body.removeView(status);body.addView(status);
+   message("Digite o código que aparece na projeção.");
+   optionsButton("Opções",this::phoneMenu);
+   search("",false);
   }else{
    LinearLayout r=row();key(r,"Anterior","prev");button(r,"Play / Pausa",true,()->command("play"));key(r,"Próximo","next");
    r=row();key(r,"Vol −","-");key(r,"Mudo","mute");key(r,"Vol +","+");
-   button(row(),"Memória disponível",false,()->command("ram"));
+   optionsButton("Opções",this::phoneMenu);
+   identity=p.getString("id","");address=p.getString("ip","");command("ping");
   }
-  ip=field("IP opcional",1);
-  LinearLayout r=row();button(r,"Buscar",false,()->search(ip.getText().toString().trim()));
-  if(saved)button(r,"Esquecer",false,()->confirm("Apagar o vínculo deste celular?",()->{
-   p.edit().remove("token").remove("id").remove("ip").apply();identity=address="";phone();
-  }));
-  button(row(),"Trocar modo",false,()->{p.edit().putBoolean("phone",false).apply();choose();});
-  if(saved){identity=p.getString("id","");address=p.getString("ip","");command("ping");}
-  else search("");
+ }
+ void phoneMenu(){
+  boolean saved=p.contains("token");
+  String[] items=saved?new String[]{"Conectar por IP","Buscar novamente","Trocar modo","Memória disponível","Esquecer projetor"}:new String[]{"Conectar por IP","Buscar novamente","Trocar modo"};
+  new AlertDialog.Builder(this).setItems(items,(d,i)->{
+   if(i==0)manualDialog();
+   if(i==1)search("",false);
+   if(i==2){p.edit().putBoolean("phone",false).apply();choose();}
+   if(i==3)command("ram");
+   if(i==4)forget();
+  }).show();
+ }
+ void forget(){
+  confirm("Apagar o vínculo deste celular?",()->{
+   p.edit().remove("token").remove("id").remove("ip").apply();phone();
+  });
+ }
+ void manualDialog(){
+  EditText field=new EditText(this);field.setHint("192.168.0.10");field.setSingleLine();field.setGravity(17);
+  field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789."));
+  field.setText(manual);
+  new AlertDialog.Builder(this).setTitle("IP do projetor").setMessage("No projetor, abra Opções e escolha Ver endereço IP.")
+   .setView(field).setNegativeButton("Cancelar",null).setPositiveButton("Buscar",(d,i)->{
+    String value=field.getText().toString().trim();
+    if(value.isEmpty()){message("Digite o IP do projetor em Opções.");return;}
+    search(value,false);
+   }).show();
+ }
+ void state(boolean working,String title){
+  busy=working;
+  if(connect!=null){connect.setEnabled(!working);connect.setText(working?title:"Conectar");}
+ }
+ void pair(){
+  if(busy)return;
+  getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
+  String c=pin.getText().toString();
+  if(!c.matches("[0-9]{6}")){pin.setError("Digite os seis números");message("Faltam números no código."+(identity.isEmpty()?"":"  ·  ID "+identity.substring(0,10)));return;}
+  if(identity.isEmpty()){search(manual,true);return;}
+  send("pair",c);
  }
  void key(LinearLayout r,String title,String op){button(r,title,false,()->command(op));}
- void search(String manual){
-  int v=++version;status.setText("Procurando na rede…");identity=address="";
+ void search(String ip,boolean pairing){
+  int v=++version;manual=ip;address=identity="";
+  state(pairing,"Buscando…");message(ip.isEmpty()?"Procurando no Wi-Fi…":"Verificando o endereço…");
   String saved=p.getString("id","");
   work.execute(()->{
    try{
-    String[] found=Link.find(saved,manual);
-    runOnUiThread(()->{if(v!=version)return;address=found[0];identity=found[1];
-     if(saved.isEmpty())status.setText("Identificador   "+identity.substring(0,10));
-     else send("ping",p.getString("token",""));
+    String[] found=Link.find(saved,ip);
+    runOnUiThread(()->{
+     if(v!=version)return;address=found[0];identity=found[1];state(false,"");
+     if(!saved.isEmpty()){send("ping",p.getString("token",""));return;}
+     message("Confira o ID na projeção  ·  "+identity.substring(0,10));
+     if(pairing)new AlertDialog.Builder(this).setTitle("O ID é "+identity.substring(0,10)+"?")
+      .setMessage("Confirme se é igual ao da projeção.").setNegativeButton("Cancelar",null)
+      .setPositiveButton("Conectar",(d,i)->{if(v==version)pair();}).show();
     });
-   }catch(Exception e){runOnUiThread(()->{if(v==version)status.setText("Confira a rede ou digite o IP e toque em Buscar");});}
+   }catch(Exception e){runOnUiThread(()->{
+    if(v!=version)return;state(false,"");
+    message(ip.isEmpty()?"Projetor não encontrado. Confira o Wi-Fi ou use Conectar por IP em Opções.":reason(e));
+    if(pairing&&ip.isEmpty())manualDialog();
+   });}
   });
  }
- void command(String op){if(address.isEmpty())search("");else send(op,p.getString("token",""));}
+ String reason(Exception e){
+  if(e instanceof IllegalArgumentException||e instanceof java.net.UnknownHostException)return "IP inválido. Confira os quatro números.";
+  if(e instanceof javax.net.ssl.SSLException)return "Falha na conexão segura. Atualize os dois aparelhos e confira o ID.";
+  if(e instanceof java.net.SocketTimeoutException)return "Tempo esgotado. Confira o Wi-Fi e se o projetor está ligado.";
+  if(e instanceof java.net.ConnectException)return "Conexão recusada. Abra o HY Mini no projetor.";
+  return "Falha de rede ("+e.getClass().getSimpleName()+"). Tente Conectar por IP em Opções.";
+ }
+ void command(String op){if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
  void send(String op,String auth){
   int v=version;String dest=address,expected=identity;
+  boolean pairing=op.equals("pair");
+  if(pairing){state(true,"Conectando…");message("Verificando o código…");}
+  else if(op.equals("ping"))message("Conectando…");
   work.execute(()->{
    try{
     String result=Link.request(dest,expected,auth,op);
     runOnUiThread(()->{
-     if(v!=version)return;
-     if(op.equals("pair")&&result.matches("[A-F0-9]{64}")){
+     if(v!=version)return;state(false,"");
+     if(pairing&&result.matches("[A-F0-9]{64}")){
       p.edit().putString("token",result).putString("id",expected).putString("ip",dest).apply();phone();
-     }else{status.setText(result);if(op.equals("ping"))p.edit().putString("ip",dest).apply();}
+     }else{
+      message(result);
+      if(pairing){pin.setText("");pin.setError(result);message(result+"  ·  ID "+expected.substring(0,10));}
+      if(result.equals("Pareie novamente"))forget();
+      if(op.equals("ping")&&result.startsWith("Conectado"))p.edit().putString("ip",dest).apply();
+     }
     });
-   }catch(Exception e){runOnUiThread(()->{if(v!=version)return;
-    if(!op.equals("pair")&&dest.equals(p.getString("ip",""))){p.edit().remove("ip").apply();search("");}
-    else status.setText("Sem resposta. Toque em Buscar.");
+   }catch(Exception e){runOnUiThread(()->{
+    if(v!=version)return;state(false,"");
+    if(!pairing&&manual.isEmpty()&&dest.equals(p.getString("ip",""))){p.edit().remove("ip").apply();search("",false);}
+    else{message(reason(e));if(pairing)address=identity="";}
    });}
   });
  }
