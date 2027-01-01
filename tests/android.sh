@@ -3,12 +3,20 @@ set -euo pipefail
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 image='system-images;android-34;default;x86_64'
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 "$sdk/sdkmanager" 'emulator' "$image" >/dev/null
 echo no | "$sdk/avdmanager" create avd -n hy -k "$image" --force
+if ! test -f "$ANDROID_AVD_HOME/hy.ini"; then
+  export ANDROID_AVD_HOME=$(dirname "$(find "$HOME" -name hy.ini -type f -print -quit)")
+fi
+emulator -list-avds | grep -w hy
 sudo chown "$(whoami)" /dev/kvm
-emulator -avd hy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2 >"$RUNNER_TEMP/avd.log" 2>&1 &
+emulator -avd hy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 3072 -cores 2 >"$RUNNER_TEMP/avd.log" 2>&1 &
 trap 'tail -25 "$RUNNER_TEMP/avd.log"; adb emu kill || true' EXIT
-timeout 100 adb wait-for-device
+emu_pid=$!
+for n in {1..50};do kill -0 "$emu_pid" || exit 1; adb devices | grep -q "^emulator-" && break; sleep 2;done
+timeout 50 adb wait-for-device
 for n in {1..100};do
   if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ];then break;fi
   sleep 2
