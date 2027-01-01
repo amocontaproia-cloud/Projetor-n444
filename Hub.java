@@ -1,0 +1,96 @@
+package dev.lusecurity.hymini;
+import android.app.*;
+import android.content.*;
+import android.media.*;
+import android.os.*;
+import java.net.*;
+import java.io.*;
+import java.security.*;
+import java.util.*;
+public class Hub extends Service {
+ static volatile String id="",status="Iniciando…",code="";
+ static volatile long until;
+ static int attempts;
+ static SecureRandom rng=new SecureRandom();
+ volatile boolean running=true;
+ volatile ServerSocket ss;
+ volatile DatagramSocket udp;
+ SharedPreferences prefs;
+ static synchronized void generate(){
+  attempts=5;until=SystemClock.elapsedRealtime()+180000;
+  code=String.format(Locale.US,"%06d",rng.nextInt(1000000));
+ }
+ static synchronized void cancel(){code="";until=0;}
+ static synchronized String exchange(SharedPreferences p,String input){
+  if(code.isEmpty()||SystemClock.elapsedRealtime()>=until||attempts==0)return "Código expirado";
+  if(!code.equals(input)){if(--attempts==0)cancel();return "Código incorreto";}
+  cancel();byte[] secret=new byte[32];rng.nextBytes(secret);
+  String token=Link.hex(secret);
+  p.edit().putString("guest",token).apply();return token;
+ }
+ public IBinder onBind(Intent i){return null;}
+ public void onCreate(){
+  super.onCreate();prefs=getSharedPreferences("hy",0);
+  NotificationManager nm=getSystemService(NotificationManager.class);
+  nm.createNotificationChannel(new NotificationChannel("mini","Controle local",NotificationManager.IMPORTANCE_LOW));
+  PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE);
+  startForeground(10,new Notification.Builder(this,"mini").setSmallIcon(android.R.drawable.ic_media_play)
+   .setContentTitle("HY Mini • Projetor").setContentText("Toque para gerenciar o controle local").setOngoing(true).setContentIntent(open).build());
+  new Thread(this::serve).start();
+ }
+ public int onStartCommand(Intent i,int flags,int start){return START_STICKY;}
+ public void onDestroy(){running=false;cancel();close();super.onDestroy();}
+ void close(){try{if(ss!=null)ss.close();}catch(Exception ignored){}if(udp!=null)udp.close();}
+ void serve(){
+  try{
+   ss=Link.server();udp=new DatagramSocket(Link.PORT);
+   if(!running)return;
+   status="Servidor ativo";
+   new Thread(this::announce).start();
+   while(running){
+    try(Socket client=ss.accept()){
+     if(!client.getInetAddress().isSiteLocalAddress())continue;
+     client.setSoTimeout(3500);
+     DataInputStream in=new DataInputStream(client.getInputStream());
+     String auth=in.readUTF(), op=in.readUTF();
+     DataOutputStream out=new DataOutputStream(client.getOutputStream());
+     out.writeUTF(handle(auth,op));out.flush();
+    }catch(Exception e){if(ss.isClosed())break;}
+   }
+  }catch(Exception e){status="Falha ao iniciar • "+e.getClass().getSimpleName();stopSelf();}
+  finally{close();}
+ }
+ void announce(){
+  while(running)try{
+   DatagramPacket p=new DatagramPacket(new byte[32],32);udp.receive(p);
+   if(p.getAddress().isSiteLocalAddress() && "HYMINI1?".equals(new String(p.getData(),0,p.getLength(),"UTF-8"))){
+    byte[] data=("HYMINI1:"+id).getBytes("UTF-8");
+    udp.send(new DatagramPacket(data,data.length,p.getSocketAddress()));
+   }
+  }catch(Exception e){break;}
+ }
+ String handle(String auth,String op){
+  if(!running||!prefs.getBoolean("host",false))return "Inativo";
+  if(op.equals("pair"))return exchange(prefs,auth);
+  if(auth.length()!=64||!auth.equals(prefs.getString("guest","")))return "Pareie novamente";
+  AudioManager m=getSystemService(AudioManager.class);
+  switch(op){
+   case "+":case "-":case "mute":
+    if(m.isVolumeFixed())return "Volume fixo neste aparelho";
+    m.adjustStreamVolume(3,op.equals("+")?1:op.equals("-")?-1:AudioManager.ADJUST_TOGGLE_MUTE,1);
+    return m.isStreamMute(3)?"Sem som":"Volume  "+m.getStreamVolume(3)+" / "+m.getStreamMaxVolume(3);
+   case "play":case "next":case "prev":
+    int k=op.equals("play")?85:op.equals("next")?87:88;
+    for(int a=0;a<2;a++)m.dispatchMediaKeyEvent(new android.view.KeyEvent(a,k));
+    return "Enviado ao player";
+   case "ram":return memory(this);
+   case "ping":return "Conectado  •  "+Build.MODEL;
+   default:return "Indisponível";
+  }
+ }
+ static String memory(Context c){
+  ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
+  c.getSystemService(ActivityManager.class).getMemoryInfo(info);
+  return info.availMem/1048576+" de "+info.totalMem/1048576+" MiB livres para uso";
+ }
+}
