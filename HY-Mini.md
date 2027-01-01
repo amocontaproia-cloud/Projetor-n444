@@ -1,4 +1,4 @@
-# HY Mini 1.2
+# HY Mini 1.3
 
 Atualize o aplicativo no projetor e no celular. Se o Android oferecer a opção Atualizar, aceite. Não é preciso apagar os dados das versões anteriores assinadas com a mesma chave. A identidade local mudou. Pareie novamente uma vez usando o novo código.
 
@@ -27,3 +27,7 @@ Use o controle físico para abrir **Opções** e **Ajustes do Android** no proje
 Use Linux, JDK 21, zip, SDK Android 36 e build-tools 36.1.0. Defina ANDROID_HOME, KEYSTORE (caminho do arquivo PKCS12 com uma chave) e PASS (senha do arquivo e da chave) no ambiente privado, depois execute `bash build.sh`. Para atualizar uma instalação, mantenha a chave original e incremente versionCode. Nunca publique a chave ou a senha.
 
 O fluxo do GitHub Actions gera um APK de teste com chave descartável. Ele não atualiza a versão assinada com a chave privada.
+
+## Atualização 1.3
+
+Atualize os dois aparelhos. Na primeira vez após a atualização, o vínculo antigo é apagado porque o ID passa a identificar a chave pública. A busca usa mDNS via Android NSD e broadcast UDP. O aplicativo verifica a identidade em uma conexão TLS antes de pedir confirmação. Confira o ID na projeção e no celular. Se forem iguais, confirme o envio do código. A opção de IP manual continua disponível. Trocas futuras de endereço não exigem um novo pareamento se a chave permanecer igual e a rede permitir descoberta.

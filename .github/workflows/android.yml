@@ -24,3 +24,9 @@ jobs:
         with:
           name: HY-Mini-teste
           path: HY-Mini.apk
+      - name: Testar descoberta e pareamento no Android 14
+        timeout-minutes: 12
+        run: |
+          export KEYSTORE="$RUNNER_TEMP/controller.p12" PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$KEYSTORE" -alias test -storepass:env PASS -keyalg RSA -validity 3650 -dname "CN=HY Mini Test"
+          bash tests/android.sh

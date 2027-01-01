@@ -19,7 +19,7 @@ class Hub {
      DataInputStream in=new DataInputStream(s.getInputStream());
      String auth=in.readUTF(),op=in.readUTF();
      DataOutputStream out=new DataOutputStream(s.getOutputStream());
-     out.writeUTF(op.equals("pair")?(auth.equals("012345")?"saved":"wrong"):(auth.equals("saved")?"ok":"reject"));out.flush();
+     out.writeUTF(op.equals("probe")?"HY13 "+id:op.equals("pair")?(auth.equals("012345")?"saved":"wrong"):(auth.equals("saved")?"ok":"reject"));out.flush();
     }catch(Exception ignored){}
    });t.start();
    if(!Link.request(ip,"","","probe").equals(id))throw new Error();

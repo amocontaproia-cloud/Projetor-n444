@@ -18,16 +18,18 @@ public class Hub extends Service {
  SharedPreferences prefs;
  android.net.wifi.WifiManager.MulticastLock lock;
  static volatile boolean ready;
+ Discovery discovery;
  static volatile String diagnostic="";
  static void migrate(SharedPreferences p){
-  if(!p.getBoolean("local-v2",false))
-   p.edit().remove("guest").remove("id").remove("token").remove("ip").putBoolean("local-v2",true).apply();
+  if(!p.getBoolean("pin-v3",false))
+   p.edit().remove("guest").remove("id").remove("token").remove("ip").putBoolean("pin-v3",true).apply();
  }
  void listenForDiscovery(){
   try{
    android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
    if(wifi!=null){lock=wifi.createMulticastLock("HY Mini");lock.acquire();}
   }catch(Exception ignored){}
+  discovery=new Discovery(this);discovery.publish();
   try{udp=new DatagramSocket(Link.PORT);new Thread(this::announce).start();}
   catch(Exception e){status="Use o IP em Opções";}
  }
@@ -54,7 +56,7 @@ public class Hub extends Service {
   new Thread(this::serve).start();
  }
  public int onStartCommand(Intent i,int flags,int start){return START_STICKY;}
- public void onDestroy(){running=false;ready=false;if(lock!=null&&lock.isHeld())lock.release();cancel();close();super.onDestroy();}
+ public void onDestroy(){running=false;ready=false;if(discovery!=null)discovery.unpublish();if(lock!=null&&lock.isHeld())lock.release();cancel();close();super.onDestroy();}
  void close(){try{if(ss!=null)ss.close();}catch(Exception ignored){}if(udp!=null)udp.close();}
  void serve(){
   try{
@@ -86,14 +88,15 @@ public class Hub extends Service {
  void announce(){
   while(running)try{
    DatagramPacket p=new DatagramPacket(new byte[32],32);udp.receive(p);
-   if(p.getAddress().isSiteLocalAddress() && "HYMINI1?".equals(new String(p.getData(),0,p.getLength(),"UTF-8"))){
-    byte[] data=("HYMINI1:"+id).getBytes("UTF-8");
+   if(p.getAddress().isSiteLocalAddress() && Link.QUERY.equals(Link.decode(p))){
+    byte[] data=Link.RESPONSE.getBytes("UTF-8");
     udp.send(new DatagramPacket(data,data.length,p.getSocketAddress()));
    }
   }catch(Exception e){break;}
  }
  String handle(String auth,String op){
   if(!running||!prefs.getBoolean("host",false))return "Inativo";
+  if(op.equals("probe")&&auth.isEmpty())return "HY13 "+id;
   if(op.equals("pair"))return exchange(prefs,auth);
   if(auth.length()!=64||!auth.equals(prefs.getString("guest","")))return "Pareie novamente";
   AudioManager m=getSystemService(AudioManager.class);

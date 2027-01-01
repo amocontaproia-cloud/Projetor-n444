@@ -23,6 +23,8 @@ public class Main extends Activity {
  ExecutorService work=Executors.newSingleThreadExecutor();
  Handler timer=new Handler(Looper.getMainLooper());
  int screen,version;
+ boolean searching,waiting,confirmed;
+ Discovery finder;
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  public void onCreate(Bundle b){
   super.onCreate(b);p=getSharedPreferences("hy",0);Hub.migrate(p);
@@ -35,6 +37,8 @@ public class Main extends Activity {
   else choose();
  }
  void page(int n,String title){
+  if(finder!=null)finder.stopped=true;
+  searching=waiting=confirmed=false;
   version++;screen=n;timer.removeCallbacksAndMessages(null);
   ScrollView sc=new ScrollView(this);sc.setFillViewport(true);
   sc.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff101720,dark,0xff101720}));
@@ -104,7 +108,7 @@ public class Main extends Activity {
    if(i==5){
     String result=Hub.ready?"Teste local concluído.":Hub.status;
     if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
-    new AlertDialog.Builder(this).setTitle("HY Mini 1.2").setMessage(result).setPositiveButton("OK",null).show();
+    new AlertDialog.Builder(this).setTitle("HY Mini 1.3").setMessage(result).setPositiveButton("OK",null).show();
    }
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
@@ -169,10 +173,11 @@ public class Main extends Activity {
    LinearLayout r=row();key(r,"Anterior","prev");button(r,"Play / Pausa",true,()->command("play"));key(r,"Próximo","next");
    r=row();key(r,"Vol −","-");key(r,"Mudo","mute");key(r,"Vol +","+");
    optionsButton("Opções",this::phoneMenu);
-   identity=p.getString("id","");address=p.getString("ip","");command("ping");
+   search("",false);
   }
  }
  void phoneMenu(){
+  if(busy)return;
   boolean saved=p.contains("token");
   String[] items=saved?new String[]{"Conectar por IP","Buscar novamente","Trocar modo","Memória disponível","Esquecer projetor"}:new String[]{"Conectar por IP","Buscar novamente","Trocar modo"};
   new AlertDialog.Builder(this).setItems(items,(d,i)->{
@@ -208,29 +213,37 @@ public class Main extends Activity {
   getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
   String c=pin.getText().toString();
   if(!c.matches("[0-9]{6}")){pin.setError("Digite os seis números");message("Faltam números no código."+(identity.isEmpty()?"":"  ·  ID "+identity.substring(0,10)));return;}
+  if(searching){waiting=true;state(true,"Buscando…");return;}
   if(identity.isEmpty()){search(manual,true);return;}
+  if(!confirmed){
+   int v=version;
+   new AlertDialog.Builder(this).setTitle("ID  "+Link.shortId(identity))
+    .setMessage("É o mesmo ID da projeção?").setNegativeButton("Cancelar",null)
+    .setPositiveButton("Sim, conectar",(d,i)->{if(v==version){confirmed=true;pair();}}).show();
+   return;
+  }
   send("pair",c);
  }
  void key(LinearLayout r,String title,String op){button(r,title,false,()->command(op));}
  void search(String ip,boolean pairing){
+  if(finder!=null)finder.stopped=true;
+  Discovery find=new Discovery(this);finder=find;
   int v=++version;manual=ip;address=identity="";
+  searching=true;waiting=pairing;confirmed=false;
   state(pairing,"Buscando…");message(ip.isEmpty()?"Procurando no Wi-Fi…":"Verificando o endereço…");
-  String saved=p.getString("id","");
+  String saved=p.getString("id",""),last=p.getString("ip","");
   work.execute(()->{
    try{
-    String[] found=Link.find(saved,ip);
+    String[] found=find.find(saved,ip,last);
     runOnUiThread(()->{
-     if(v!=version)return;address=found[0];identity=found[1];state(false,"");
+     if(v!=version)return;
+     searching=false;address=found[0];identity=found[1];state(false,"");
      if(!saved.isEmpty()){send("ping",p.getString("token",""));return;}
-     message("Confira o ID na projeção  ·  "+identity.substring(0,10));
-     if(pairing)new AlertDialog.Builder(this).setTitle("O ID é "+identity.substring(0,10)+"?")
-      .setMessage("Confirme se é igual ao da projeção.").setNegativeButton("Cancelar",null)
-      .setPositiveButton("Conectar",(d,i)->{if(v==version)pair();}).show();
+     message("Projetor encontrado   ·   ID "+Link.shortId(identity));
+     if(waiting){waiting=false;pair();}
     });
    }catch(Exception e){runOnUiThread(()->{
-    if(v!=version)return;state(false,"");
-    message(ip.isEmpty()?"Projetor não encontrado. Confira o Wi-Fi ou use Conectar por IP em Opções.":reason(e));
-    if(pairing&&ip.isEmpty())manualDialog();
+    if(v!=version)return;searching=waiting=false;state(false,"");message(reason(e));
    });}
   });
  }
@@ -242,7 +255,7 @@ public class Main extends Activity {
   if(e instanceof java.net.ConnectException)return "Conexão recusada. Abra o HY Mini no projetor.";
   return "Falha de rede ("+e.getClass().getSimpleName()+"). Tente Conectar por IP em Opções.";
  }
- void command(String op){if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
+ void command(String op){if(searching){message("Buscando o projetor…");return;}if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
  void send(String op,String auth){
   int v=version;String dest=address,expected=identity;
   boolean pairing=op.equals("pair");
@@ -264,10 +277,10 @@ public class Main extends Activity {
     });
    }catch(Exception e){runOnUiThread(()->{
     if(v!=version)return;state(false,"");
-    if(!pairing&&manual.isEmpty()&&dest.equals(p.getString("ip",""))){p.edit().remove("ip").apply();search("",false);}
-    else{message(reason(e));if(pairing)address=identity="";}
+    if(!pairing&&!op.equals("ping")&&manual.isEmpty()&&dest.equals(p.getString("ip",""))){p.edit().remove("ip").apply();search("",false);}
+    else{message(reason(e));if(pairing){address=identity="";confirmed=false;}}
    });}
   });
  }
- protected void onDestroy(){version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
+ protected void onDestroy(){if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
 }

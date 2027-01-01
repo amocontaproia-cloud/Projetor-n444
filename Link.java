@@ -14,7 +14,8 @@ class Link {
   return s.toString();
  }
  static String pin(X509Certificate c)throws Exception{
-  return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));
+  // Use the public key, independently of certificate re-encoding on different devices.
+  return hex(MessageDigest.getInstance("SHA-256").digest(c.getPublicKey().getEncoded()));
  }
  static String[] protocols(String[] supported,boolean compat){
   return !compat&&Arrays.asList(supported).contains("TLSv1.3")?
@@ -35,13 +36,20 @@ class Link {
   return contact(ip,PORT,expected,auth,op,false);
  }
  static String contact(String ip,int port,String expected,String auth,String op,boolean compat)throws Exception{
+  final boolean probe=op.equals("probe") && expected.isEmpty() && auth.isEmpty();
+  if(!probe && expected.isEmpty())throw new Failure("Identidade ausente",null);
   String[] presented=new String[1];
   SSLContext ctx=SSLContext.getInstance("TLS");
   ctx.init(null,new TrustManager[]{new X509TrustManager(){
    public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
    public void checkClientTrusted(X509Certificate[] c,String s)throws java.security.cert.CertificateException{throw new java.security.cert.CertificateException();}
    public void checkServerTrusted(X509Certificate[] c,String s)throws java.security.cert.CertificateException{
-    try{presented[0]=pin(c[0]);if(expected.equals(presented[0]))return;}catch(Exception ignored){}
+    try{
+     if(c==null||c.length!=1)throw new GeneralSecurityException();
+     c[0].verify(c[0].getPublicKey());
+     presented[0]=pin(c[0]);
+     if(probe||expected.equals(presented[0]))return;
+    }catch(Exception e){throw new java.security.cert.CertificateException("Certificado inválido",e);}
     throw new java.security.cert.CertificateException("Identidade diferente");
    }
   }},null);
@@ -52,20 +60,26 @@ class Link {
    phase="TLS";
    s.setEnabledProtocols(protocols(s.getSupportedProtocols(),compat));
    try{s.startHandshake();}catch(IOException e){
-    if(expected.isEmpty() && presented[0]!=null && op.equals("probe"))return presented[0];
-    if(presented[0]!=null&&!expected.equals(presented[0]))throw new Failure("ID diferente. Confira o projetor e refaça a busca.",e);
+
+    if(!probe&&presented[0]!=null&&!expected.equals(presented[0]))throw new Failure("ID mudou de "+shortId(expected)+" para "+shortId(presented[0])+". Nenhum código enviado.",e);
     if(!compat&&Arrays.asList(s.getEnabledProtocols()).contains("TLSv1.3")){
      try{s.close();}catch(Exception ignored){}
      return contact(ip,port,expected,auth,op,true);
     }
     throw e;
    }
-   if(expected.isEmpty()||!expected.equals(presented[0]))throw new Failure("Não foi possível confirmar o ID.",null);
+   String actual=pin((X509Certificate)s.getSession().getPeerCertificates()[0]);
+   if(!probe&&!expected.equals(actual))throw new Failure("Não foi possível confirmar o ID.",null);
    phase="Envio";
    DataOutputStream out=new DataOutputStream(s.getOutputStream());
    out.writeUTF(auth);out.writeUTF(op);out.flush();
    phase="Resposta";
-   return new DataInputStream(s.getInputStream()).readUTF();
+   String reply=new DataInputStream(s.getInputStream()).readUTF();
+   if(probe){
+    if(!reply.equals("HY13 "+actual))throw new Failure("Confirme se o projetor usa o HY Mini 1.3.",null);
+    return actual;
+   }
+   return reply;
   }catch(Failure f){throw f;}
   catch(IOException e){throw new Failure(phase+" · "+detail(e),e);}
   finally{try{s.close();}catch(IOException ignored){}}
@@ -93,26 +107,37 @@ class Link {
    for(InterfaceAddress a:n.getInterfaceAddresses())if(a.getBroadcast()!=null && a.getAddress().isSiteLocalAddress())list.add(a);
   return list;
  }
- static String[] find(String saved,String manual)throws Exception{
-  if(!manual.isEmpty()){
-   if(!manual.matches("([0-9]{1,3}[.]){3}[0-9]{1,3}")||!InetAddress.getByName(manual).isSiteLocalAddress())throw new IllegalArgumentException();
-   return new String[]{manual,saved.isEmpty()?request(manual,"","","probe"):saved};
-  }
+ static String shortId(String id){return id.substring(0,Math.min(10,id.length()));}
+ static boolean local(InetAddress ip){
+  return ip!=null && ip instanceof Inet4Address && ip.isSiteLocalAddress();
+ }
+ static String[] verify(String ip,String saved)throws Exception{
+  String actual=request(ip,"","","probe");
+  if(!saved.isEmpty()&&!actual.equals(saved))
+   throw new Failure("O ID salvo "+shortId(saved)+" é diferente de "+shortId(actual)+". Confira a projeção.",null);
+  return new String[]{ip,actual};
+ }
+ static final String QUERY="HYMINI2?", RESPONSE="HYMINI2!";
+ static String decode(DatagramPacket p)throws Exception{
+  return new String(p.getData(),p.getOffset(),p.getLength(),"UTF-8");
+ }
+ static void discover(java.util.concurrent.BlockingQueue<String> offers,long until){
   try(DatagramSocket d=new DatagramSocket()){
-   d.setBroadcast(true);d.setSoTimeout(400);
+   d.setBroadcast(true);d.setSoTimeout(350);
    Set<InetAddress> dest=new HashSet<>();
    dest.add(InetAddress.getByName("255.255.255.255"));
    try{for(InterfaceAddress a:lanes())dest.add(a.getBroadcast());}catch(Exception ignored){}
-   byte[] q="HYMINI1?".getBytes("UTF-8");
-   for(int i=0;i<5;i++){
-    for(InetAddress a:dest)try{d.send(new DatagramPacket(q,q.length,a,PORT));}catch(IOException ignored){}
-    DatagramPacket p=new DatagramPacket(new byte[100],100);
+   byte[] q=QUERY.getBytes("UTF-8");
+   long next=0;
+   while(!Thread.currentThread().isInterrupted()&&System.nanoTime()<until){
+    if(System.nanoTime()>=next){
+     for(InetAddress a:dest)try{d.send(new DatagramPacket(q,q.length,a,PORT));}catch(IOException ignored){}
+     next=System.nanoTime()+700000000L;
+    }
+    DatagramPacket p=new DatagramPacket(new byte[80],80);
     try{d.receive(p);}catch(SocketTimeoutException e){continue;}
-    String msg=new String(p.getData(),0,p.getLength(),"UTF-8");
-    if(p.getAddress().isSiteLocalAddress() && msg.matches("HYMINI1:[A-F0-9]{64}") && (saved.isEmpty()||saved.equals(msg.substring(8))))
-     return new String[]{p.getAddress().getHostAddress(),msg.substring(8)};
+    if(local(p.getAddress())&&p.getPort()==PORT&&RESPONSE.equals(decode(p)))offers.offer(p.getAddress().getHostAddress());
    }
-  }
-  throw new IOException();
+  }catch(Exception ignored){}
  }
 }
