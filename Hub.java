@@ -105,13 +105,13 @@ public class Hub extends Service {
     if(m.isVolumeFixed())return "Volume fixo neste aparelho";
     m.adjustStreamVolume(3,op.equals("+")?1:op.equals("-")?-1:AudioManager.ADJUST_TOGGLE_MUTE,1);
     return m.isStreamMute(3)?"Sem som":"Volume  "+m.getStreamVolume(3)+" / "+m.getStreamMaxVolume(3);
-   case "play":case "next":case "prev":
-    int k=op.equals("play")?85:op.equals("next")?87:88;
+   case "play":case "next":case "prev":case "rew":case "ff":case "stop":
+    int k=op.equals("play")?85:op.equals("next")?87:op.equals("rew")?89:op.equals("ff")?90:op.equals("stop")?86:88;
     for(int a=0;a<2;a++)m.dispatchMediaKeyEvent(new android.view.KeyEvent(a,k));
-    return "Enviado ao player";
+    return "OK";
    case "ram":return memory(this);
    case "ping":return "Conectado  •  "+Build.MODEL;
-   default:return "Indisponível";
+   default:return Control.run(op);
   }
  }
  static String memory(Context c){

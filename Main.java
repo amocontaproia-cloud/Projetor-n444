@@ -93,7 +93,11 @@ public class Main extends Activity {
   code.setSingleLine();code.setAutoSizeTextTypeUniformWithConfiguration(20,wide?88:56,2,2);
   code.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(wide?135:98)));
   info=label("",16,0xffafc5df);
-  optionsButton("Opções",this::hostMenu).requestFocus();
+  LinearLayout actions=row();
+  button(actions,"Ativar controle",true,()->confirm("Ative HY Mini Controle em Acessibilidade neste projetor. O serviço pode ler a janela ativa e executar os comandos do celular pareado. Não envia o conteúdo dos campos ao celular.",()->{
+   try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){settings();}
+  })).requestFocus();
+  button(actions,"Opções",false,this::hostMenu);
   tick();
  }
  void message(String text){status.setVisibility(View.VISIBLE);status.setText(text);}
@@ -108,7 +112,7 @@ public class Main extends Activity {
    if(i==5){
     String result=Hub.ready?"Teste local concluído.":Hub.status;
     if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
-    new AlertDialog.Builder(this).setTitle("HY Mini 1.3").setMessage(result).setPositiveButton("OK",null).show();
+    new AlertDialog.Builder(this).setTitle("HY Mini 2.0").setMessage(result).setPositiveButton("OK",null).show();
    }
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
@@ -136,7 +140,7 @@ public class Main extends Activity {
   String id=Hub.id.substring(0,Math.min(10,Hub.id.length()));
   heading.setText(active?"Código de conexão":"HY Mini");
   code.setText(!Hub.ready?"…":active?c.substring(0,3)+" "+c.substring(3):p.contains("guest")?"Celular salvo":"Expirado");
-  info.setText(!Hub.ready?Hub.status:active?"ID  "+id+"     ·     "+String.format(java.util.Locale.US,"%d:%02d",sec/60,sec%60):p.contains("guest")?"Pronto para receber comandos":"Em Opções, escolha Novo código");
+  info.setText(!Hub.ready?Hub.status:active?"ID  "+id+"     ·     "+String.format(java.util.Locale.US,"%d:%02d",sec/60,sec%60):p.contains("guest")?(Control.active==null?"Ative o controle para navegar":"Controle ativo"):"Em Opções, escolha Novo código");
   if(Hub.ready&&!Hub.status.isEmpty())message(Hub.status);else status.setVisibility(View.GONE);
   timer.postDelayed(this::tick,1000);
  }
@@ -170,22 +174,21 @@ public class Main extends Activity {
    optionsButton("Opções",this::phoneMenu);
    search("",false);
   }else{
-   LinearLayout r=row();key(r,"Anterior","prev");button(r,"Play / Pausa",true,()->command("play"));key(r,"Próximo","next");
-   r=row();key(r,"Vol −","-");key(r,"Mudo","mute");key(r,"Vol +","+");
-   optionsButton("Opções",this::phoneMenu);
+   new Remote(this);
    search("",false);
   }
  }
  void phoneMenu(){
   if(busy)return;
   boolean saved=p.contains("token");
-  String[] items=saved?new String[]{"Conectar por IP","Buscar novamente","Trocar modo","Memória disponível","Esquecer projetor"}:new String[]{"Conectar por IP","Buscar novamente","Trocar modo"};
+  String[] items=saved?new String[]{"Conectar por IP","Buscar novamente","Trocar modo","Memória disponível","Esquecer projetor","Recentes","Configurações rápidas","Wi-Fi","Opções de desenvolvedor","Retroceder","Avançar","Parar mídia","Notificações"}:new String[]{"Conectar por IP","Buscar novamente","Trocar modo"};
   new AlertDialog.Builder(this).setItems(items,(d,i)->{
    if(i==0)manualDialog();
    if(i==1)search("",false);
    if(i==2){p.edit().putBoolean("phone",false).apply();choose();}
    if(i==3)command("ram");
    if(i==4)forget();
+   if(i>=5)command(new String[]{"recent","quick","wifi","dev","rew","ff","stop","notice"}[i-5]);
   }).show();
  }
  void forget(){
@@ -269,7 +272,8 @@ public class Main extends Activity {
      if(pairing&&result.matches("[A-F0-9]{64}")){
       p.edit().putString("token",result).putString("id",expected).putString("ip",dest).apply();phone();
      }else{
-      message(result);
+      if(result.startsWith("LIST"))Remote.list(this,result);
+      else if(!result.equals("OK"))message(result.startsWith("Conectado")?"HY300 · Conectado":result);
       if(pairing){pin.setText("");pin.setError(result);message(result+"  ·  ID "+expected.substring(0,10));}
       if(result.equals("Pareie novamente"))forget();
       if(op.equals("ping")&&result.startsWith("Conectado"))p.edit().putString("ip",dest).apply();
