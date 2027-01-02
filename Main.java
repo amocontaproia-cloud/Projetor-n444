@@ -10,6 +10,7 @@ import android.widget.*;
 import java.util.concurrent.*;
 public class Main extends Activity {
  final int blue=0xffb1d7ff, dark=0xff101720, white=0xfff3f6ff;
+ final AdbMode adb = new AdbMode(this);
  SharedPreferences p;
  LinearLayout body;
  TextView status,code,info;
@@ -37,6 +38,7 @@ public class Main extends Activity {
   else choose();
  }
  void page(int n,String title){
+  adb.reset();
   if(n!=2&&keyboard!=null){keyboard.close();keyboard=null;}
   if(finder!=null)finder.stopped=true;
   searching=waiting=confirmed=false;
@@ -182,24 +184,40 @@ public class Main extends Activity {
  void phoneMenu(){
   if(busy)return;
   boolean saved=p.contains("token");
-  String[] items=saved?new String[]{"Conectar por IP","Buscar novamente","Trocar modo","Memória disponível","Esquecer projetor","Recentes","Configurações rápidas","Wi-Fi","Opções de desenvolvedor","Retroceder","Avançar","Parar mídia","Notificações","Teclado Bluetooth","Diagnóstico do projetor","Voltar via Esc"}:new String[]{"Conectar por IP","Buscar novamente","Trocar modo"};
-  if(saved)java.util.Collections.swap(java.util.Arrays.asList(items),0,13);
-  if(saved)java.util.Collections.swap(java.util.Arrays.asList(items),1,14);
-  new AlertDialog.Builder(this).setItems(items,(d,i)->{
-   if(saved)i=i==0?13:i==13?0:i==1?14:i==14?1:i;
-   if(i==0)manualDialog();
-   if(i==1)search("",false);
-   if(i==2){p.edit().putBoolean("phone",false).apply();choose();}
-   if(i==3)command("ram");
-   if(i==4)forget();
-   if(i==13)bluetooth();
-   if(i==14)command("report");
-   if(i==15){if(keyboard==null||!keyboard.send("esc"))message("Conecte o teclado Bluetooth");}
-   if(i>=5&&i<=12)command(new String[]{"recent","quick","wifi","dev","rew","ff","stop","notice"}[i-5]);
-  }).show();
+  java.util.LinkedHashMap<String,Runnable> actions = new java.util.LinkedHashMap<>();
+  if(saved){
+   actions.put("Internet ADB", adb::settings);
+   actions.put("Teclado Bluetooth", this::bluetooth);
+   actions.put("Diagnóstico do projetor", () -> command("report"));
+   actions.put("Memória disponível", () -> command("ram"));
+  }
+  actions.put("Conectar por IP", this::manualDialog);
+  actions.put("Buscar novamente", () -> search("",false));
+  actions.put("Trocar modo", () -> {
+   p.edit().putBoolean("phone",false).apply();
+   choose();
+  });
+  if(saved){
+   actions.put("Recentes", () -> command("recent"));
+   actions.put("Configurações rápidas", () -> command("quick"));
+   actions.put("Wi-Fi", () -> command("wifi"));
+   actions.put("Opções de desenvolvedor", () -> command("dev"));
+   actions.put("Retroceder", () -> command("rew"));
+   actions.put("Avançar", () -> command("ff"));
+   actions.put("Parar mídia", () -> command("stop"));
+   actions.put("Notificações", () -> command("notice"));
+   actions.put("Voltar via Esc", () -> {
+    if(!adb.handle("esc") && (keyboard==null || !keyboard.send("esc")))
+     message("Conecte o teclado Bluetooth ou o ADB");
+   });
+   actions.put("Esquecer projetor", this::forget);
+  }
+  String[] labels = actions.keySet().toArray(new String[0]);
+  new AlertDialog.Builder(this).setItems(labels, (d,i) -> actions.get(labels[i]).run()).show();
  }
  void forget(){
   confirm("Apagar o vínculo deste celular?",()->{
+   adb.forget();
    p.edit().remove("token").remove("id").remove("ip").apply();phone();
   });
  }
@@ -236,6 +254,7 @@ public class Main extends Activity {
  }
  void key(LinearLayout r,String title,String op){button(r,title,false,()->command(op));}
  void search(String ip,boolean pairing){
+  adb.reset();
   if(finder!=null)finder.stopped=true;
   Discovery find=new Discovery(this);finder=find;
   int v=++version;manual=ip;address=identity="";
@@ -282,6 +301,7 @@ public class Main extends Activity {
   }
  }
  void command(String op){
+  if(adb.handle(op))return;
   if(keyboard!=null&&keyboard.send(op))return;
   if(searching){message("Buscando o projetor…");return;}if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
  void send(String op,String auth){
@@ -302,7 +322,10 @@ public class Main extends Activity {
       else if(!result.equals("OK"))message(result.startsWith("Conectado")?"HY300 · Conectado":result);
       if(pairing){pin.setText("");pin.setError(result);message(result+"  ·  ID "+expected.substring(0,10));}
       if(result.equals("Pareie novamente"))forget();
-      if(op.equals("ping")&&result.startsWith("Conectado"))p.edit().putString("ip",dest).apply();
+      if(op.equals("ping")&&result.startsWith("Conectado")){
+       p.edit().putString("ip",dest).apply();
+       if(expected.equals(p.getString("id","")))adb.verified(dest);
+      }
      }
     });
    }catch(Exception e){runOnUiThread(()->{
@@ -312,5 +335,5 @@ public class Main extends Activity {
    });}
   });
  }
- protected void onDestroy(){if(keyboard!=null)keyboard.close();if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
+ protected void onDestroy(){adb.destroy();if(keyboard!=null)keyboard.close();if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
 }

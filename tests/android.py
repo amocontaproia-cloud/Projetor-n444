@@ -82,3 +82,31 @@ tap(wait('^Início$'))
 time.sleep(2)
 assert any(n.get("package","").startswith("com.android.launcher") or "launcher" in n.get("package","") for n in tree())
 print('Home command OK')
+
+# Test the local, disposable emulator only, without the accessibility service.
+assert adb('get-serialno').strip().startswith('emulator-')
+shell('settings','delete','secure','enabled_accessibility_services')
+shell('settings','put','secure','accessibility_enabled','0')
+adb('tcpip','5555')
+time.sleep(3)
+adb('wait-for-device')
+start(phone)
+tap(wait('^Opções$'))
+tap(wait('^Internet ADB$'))
+tap(wait('(?i)testar e ativar'))
+for attempt in range(10):
+    nodes = tree()
+    if any('ADB ativo' in n.get('text','') for n in nodes):
+        break
+    # Do not accept an authorization request automatically.
+    if any('Autorize no projetor' in n.get('text','') for n in nodes):
+        print('Emulator requires manual ADB approval. Stopping before authorization.')
+        raise SystemExit(0)
+    time.sleep(0.4)
+else:
+    print('UI:',[n.get('text') for n in nodes if n.get('text')])
+    raise AssertionError('ADB connection failed')
+tap(wait('^Início$'))
+time.sleep(2)
+assert any('launcher' in n.get('package','') for n in tree())
+print('ADB Home without Accessibility OK')

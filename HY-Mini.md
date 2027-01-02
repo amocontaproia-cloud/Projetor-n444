@@ -1,8 +1,20 @@
-# HY Mini 2.1
+# HY Mini 2.2
 
 Atualize o mesmo APK nos dois aparelhos. A versão 2.0 mantém a conexão da 1.3. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
 
-## Ativação no projetor
+## HY300 com Internet ADB
+
+1. Atualize o APK no celular e no projetor sem desinstalar. Deixe o HY Mini em modo projetor. Mantenha ambos no mesmo Wi-Fi privado.
+2. Ative Internet ADB no projetor. No celular, aguarde o estado Conectado e abra Opções → Internet ADB → Testar e ativar. Comece com 5555 ou informe a porta que o fabricante indicar.
+3. Se o Android pedir autorização no projetor, confirme apenas a solicitação que você iniciou. O celular aguarda até 45 segundos. Alguns aparelhos não mostram aviso.
+4. Quando aparecer ADB ativo, abra uma lista no projetor, mova o foco com as setas, pressione OK, Voltar e Início. O teste inicial valida a conexão e a execução de um comando simples. Cada app decide como reage às teclas.
+5. A porta fica salva após o teste. Se a conexão cair, use Opções → Internet ADB para testar novamente. Em caso de recusa, confira a porta e a opção Internet ADB. Se não houver resposta, verifique o Wi-Fi e o isolamento de clientes no roteador. O pareamento moderno por TLS com código separado não é compatível com esta opção.
+
+O modo ADB envia setas, OK, Início, Voltar, Menu, Recentes, Notificações, Esc, mídia e Energia. Energia pode colocar o projetor em espera e interromper a rede. O volume e o mudo mantêm o caminho anterior. Texto ainda exige acessibilidade e os atalhos de apps podem exigir o receptor em primeiro plano. A opção de Bluetooth continua disponível com ADB desativado.
+
+ADB clássico transmite sem criptografia e permite ações de depuração. Nunca exponha a porta à internet. Para encerrar, escolha Desativar no celular e desligue Internet ADB no projetor. A primeira ação não revoga a autorização no Android. Para revogá-la, consulte as opções de desenvolvedor do projetor.
+
+## Alternativa via acessibilidade no projetor
 
 Selecione Ativar controle, confirme e habilite HY Mini Controle nas configurações de acessibilidade. Essa permissão permite examinar a janela ativa e executar comandos do celular pareado. Ative apenas no projetor e em uma rede de confiança. Revogue no mesmo menu. Em Opções do projetor você pode desvincular o celular ou desligar o servidor. Não exponha as portas do aplicativo à internet.
 

@@ -43,7 +43,7 @@ class Remote {
    switch(op){
     case "options":a.phoneMenu();break;
     case "keyboard":type();break;
-    case "power":a.confirm("Abrir o menu de energia do projetor?",()->a.command(op));break;
+    case "power":a.confirm("Enviar Energia? Com ADB o projetor pode entrar em espera e perder a conexão.",()->a.command(op));break;
     default:a.command(op);
    }
   });
