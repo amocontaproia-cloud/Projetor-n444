@@ -29,14 +29,15 @@ public class Control extends AccessibilityService {
  static final int[] actions={1,2,3,6,4,5,16,17,18,19,20,21};
  static final int[] dirs={View.FOCUS_UP,View.FOCUS_DOWN,View.FOCUS_LEFT,View.FOCUS_RIGHT};
  String act(String op){
-  if(op.equals("apps")||op.startsWith("app:"))return apps(op);
+  if(op.equals("apps")||op.startsWith("app:"))return apps(this,op);
   if(op.equals("settings")||op.equals("dev")||op.equals("wifi")){
    startActivity(new Intent(op.equals("dev")?Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS:op.equals("wifi")?Settings.ACTION_WIFI_SETTINGS:Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    return "OK";
   }
+  if(op.startsWith("media:"))return media(op.substring(6));
   int i=Arrays.asList(keys).indexOf(op);
   if(i>=0&&performGlobalAction(actions[i]))return "OK";
-  if(i==11)return apps("apps");
+  if(i==11)return apps(this,"apps");
   if(i==1){startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return "OK";}
   if(i<6&&!op.startsWith("text:"))return "Função indisponível neste Android";
   AccessibilityNodeInfo root=getRootInActiveWindow();
@@ -61,12 +62,37 @@ public class Control extends AccessibilityService {
   }
   return "Este app não aceitou a navegação";
  }
- String apps(String op){
-  PackageManager m=getPackageManager();TreeMap<String,String> map=new TreeMap<>();
+ String media(String op){
+  AccessibilityNodeInfo root=getRootInActiveWindow();
+  if(root==null)return "fallback";
+  String pkg=String.valueOf(root.getPackageName());
+  if(!pkg.startsWith("com.google.android.youtube")&&!pkg.startsWith("com.netflix.")&&
+     !pkg.startsWith("com.amazon.avod")&&!pkg.equals("com.amazon.amazonvideo.livingroom")&&
+     !pkg.equals("org.videolan.vlc")&&!pkg.equals("org.xbmc.kodi"))return "fallback";
+  String labels;
+  switch(op){
+   case "play":labels="reproduzir|pausar|pausa|play|pause|retomar|resume";break;
+   case "next":labels="próximo vídeo|next video|next track|próxima faixa";break;
+   case "prev":labels="vídeo anterior|previous video|previous track|faixa anterior";break;
+   default:return "fallback";
+  }
+  ArrayDeque<AccessibilityNodeInfo> q=new ArrayDeque<>();q.add(root);
+  for(int n=0;n<100&&!q.isEmpty();n++){
+   AccessibilityNodeInfo v=q.remove();
+   if(v.isVisibleToUser()&&v.isEnabled()&&v.isClickable()&&
+     String.valueOf(v.getContentDescription()).trim().toLowerCase(Locale.ROOT).matches(labels)&&v.performAction(AccessibilityNodeInfo.ACTION_CLICK))return "OK";
+   for(int j=0;j<v.getChildCount()&&q.size()<100;j++){
+    AccessibilityNodeInfo child=v.getChild(j);if(child!=null)q.add(child);
+   }
+  }
+  return "fallback";
+ }
+ static String apps(Context a,String op){
+  PackageManager m=a.getPackageManager();TreeMap<String,String> map=new TreeMap<>();
   for(String cat:new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER})
    for(ResolveInfo r:m.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(cat),0)){
     String pkg=r.activityInfo.packageName;
-    if(!pkg.equals(getPackageName())&&r.activityInfo.exported)map.put(pkg,r.loadLabel(m).toString().replaceAll("[\\p{Cntrl}]"," "));
+    if(!pkg.equals(a.getPackageName())&&r.activityInfo.exported)map.put(pkg,r.loadLabel(m).toString().replaceAll("[\\p{Cntrl}]"," "));
    }
   if(op.equals("apps")){
    StringBuilder b=new StringBuilder("LIST");
@@ -80,7 +106,7 @@ public class Control extends AccessibilityService {
    (name.equals("prime")&&(k.startsWith("com.amazon.avod")||k.equals("com.amazon.amazonvideo.livingroom")))){
     Intent intent=m.getLeanbackLaunchIntentForPackage(k);
     if(intent==null)intent=m.getLaunchIntentForPackage(k);
-    if(intent!=null){startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return "OK";}
+    if(intent!=null){a.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return "OK";}
    }
   return "App não encontrado. Confira a lista de aplicativos.";
  }

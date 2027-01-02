@@ -37,6 +37,7 @@ public class Main extends Activity {
   else choose();
  }
  void page(int n,String title){
+  if(n!=2&&keyboard!=null){keyboard.close();keyboard=null;}
   if(finder!=null)finder.stopped=true;
   searching=waiting=confirmed=false;
   version++;screen=n;timer.removeCallbacksAndMessages(null);
@@ -95,7 +96,7 @@ public class Main extends Activity {
   info=label("",16,0xffafc5df);
   LinearLayout actions=row();
   button(actions,"Ativar controle",true,()->confirm("Ative HY Mini Controle em Acessibilidade neste projetor. O serviço pode ler a janela ativa e executar os comandos do celular pareado. Não envia o conteúdo dos campos ao celular.",()->{
-   try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){settings();}
+   Access.show(this);
   })).requestFocus();
   button(actions,"Opções",false,this::hostMenu);
   tick();
@@ -112,7 +113,7 @@ public class Main extends Activity {
    if(i==5){
     String result=Hub.ready?"Teste local concluído.":Hub.status;
     if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
-    new AlertDialog.Builder(this).setTitle("HY Mini 2.0").setMessage(result).setPositiveButton("OK",null).show();
+    new AlertDialog.Builder(this).setTitle("HY Mini 2.1").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
    }
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
@@ -181,14 +182,20 @@ public class Main extends Activity {
  void phoneMenu(){
   if(busy)return;
   boolean saved=p.contains("token");
-  String[] items=saved?new String[]{"Conectar por IP","Buscar novamente","Trocar modo","Memória disponível","Esquecer projetor","Recentes","Configurações rápidas","Wi-Fi","Opções de desenvolvedor","Retroceder","Avançar","Parar mídia","Notificações"}:new String[]{"Conectar por IP","Buscar novamente","Trocar modo"};
+  String[] items=saved?new String[]{"Conectar por IP","Buscar novamente","Trocar modo","Memória disponível","Esquecer projetor","Recentes","Configurações rápidas","Wi-Fi","Opções de desenvolvedor","Retroceder","Avançar","Parar mídia","Notificações","Teclado Bluetooth","Diagnóstico do projetor","Voltar via Esc"}:new String[]{"Conectar por IP","Buscar novamente","Trocar modo"};
+  if(saved)java.util.Collections.swap(java.util.Arrays.asList(items),0,13);
+  if(saved)java.util.Collections.swap(java.util.Arrays.asList(items),1,14);
   new AlertDialog.Builder(this).setItems(items,(d,i)->{
+   if(saved)i=i==0?13:i==13?0:i==1?14:i==14?1:i;
    if(i==0)manualDialog();
    if(i==1)search("",false);
    if(i==2){p.edit().putBoolean("phone",false).apply();choose();}
    if(i==3)command("ram");
    if(i==4)forget();
-   if(i>=5)command(new String[]{"recent","quick","wifi","dev","rew","ff","stop","notice"}[i-5]);
+   if(i==13)bluetooth();
+   if(i==14)command("report");
+   if(i==15){if(keyboard==null||!keyboard.send("esc"))message("Conecte o teclado Bluetooth");}
+   if(i>=5&&i<=12)command(new String[]{"recent","quick","wifi","dev","rew","ff","stop","notice"}[i-5]);
   }).show();
  }
  void forget(){
@@ -258,7 +265,25 @@ public class Main extends Activity {
   if(e instanceof java.net.ConnectException)return "Conexão recusada. Abra o HY Mini no projetor.";
   return "Falha de rede ("+e.getClass().getSimpleName()+"). Tente Conectar por IP em Opções.";
  }
- void command(String op){if(searching){message("Buscando o projetor…");return;}if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
+ Keyboard keyboard;
+ static volatile Main foreground;
+ protected void onResume(){super.onResume();foreground=this;}
+ protected void onPause(){if(foreground==this)foreground=null;super.onPause();}
+ void bluetooth(){
+  if(Build.VERSION.SDK_INT<28){message("O celular precisa de Android 9 ou superior");return;}
+  if(keyboard==null)keyboard=new Keyboard(this);
+  keyboard.menu();
+ }
+ public void onRequestPermissionsResult(int r,String[] keys,int[] results){
+  super.onRequestPermissionsResult(r,keys,results);
+  if(r==31){
+   if(results.length==2&&results[0]==0&&results[1]==0)bluetooth();
+   else message("Permita Dispositivos próximos para usar o Bluetooth");
+  }
+ }
+ void command(String op){
+  if(keyboard!=null&&keyboard.send(op))return;
+  if(searching){message("Buscando o projetor…");return;}if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
  void send(String op,String auth){
   int v=version;String dest=address,expected=identity;
   boolean pairing=op.equals("pair");
@@ -272,7 +297,8 @@ public class Main extends Activity {
      if(pairing&&result.matches("[A-F0-9]{64}")){
       p.edit().putString("token",result).putString("id",expected).putString("ip",dest).apply();phone();
      }else{
-      if(result.startsWith("LIST"))Remote.list(this,result);
+      if(op.equals("report"))new AlertDialog.Builder(this).setTitle("Projetor").setMessage(result).setPositiveButton("OK",null).show();
+      else if(result.startsWith("LIST"))Remote.list(this,result);
       else if(!result.equals("OK"))message(result.startsWith("Conectado")?"HY300 · Conectado":result);
       if(pairing){pin.setText("");pin.setError(result);message(result+"  ·  ID "+expected.substring(0,10));}
       if(result.equals("Pareie novamente"))forget();
@@ -286,5 +312,5 @@ public class Main extends Activity {
    });}
   });
  }
- protected void onDestroy(){if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
+ protected void onDestroy(){if(keyboard!=null)keyboard.close();if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
 }

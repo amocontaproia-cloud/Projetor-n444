@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.lusecurity.hymini" android:versionCode="5" android:versionName="2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.lusecurity.hymini" android:versionCode="6" android:versionName="2.1">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
@@ -9,7 +9,15 @@
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+<uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+<uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
 <queries>
+<package android:name="com.android.settings"/><package android:name="com.android.tv.settings"/><package android:name="com.google.android.tv.settings"/>
+<intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS"/></intent>
+<intent><action android:name="android.settings.SETTINGS"/></intent>
 <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
 <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
 </queries>

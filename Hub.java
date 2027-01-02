@@ -1,5 +1,6 @@
 package dev.lusecurity.hymini;
 import android.app.*;
+import java.util.concurrent.*;
 import android.content.*;
 import android.media.*;
 import android.os.*;
@@ -106,12 +107,33 @@ public class Hub extends Service {
     m.adjustStreamVolume(3,op.equals("+")?1:op.equals("-")?-1:AudioManager.ADJUST_TOGGLE_MUTE,1);
     return m.isStreamMute(3)?"Sem som":"Volume  "+m.getStreamVolume(3)+" / "+m.getStreamMaxVolume(3);
    case "play":case "next":case "prev":case "rew":case "ff":case "stop":
+    if(Control.active!=null&&"OK".equals(Control.run("media:"+op)))return "OK";
     int k=op.equals("play")?85:op.equals("next")?87:op.equals("rew")?89:op.equals("ff")?90:op.equals("stop")?86:88;
-    for(int a=0;a<2;a++)m.dispatchMediaKeyEvent(new android.view.KeyEvent(a,k));
-    return "OK";
+    long now=SystemClock.uptimeMillis();
+    try{
+     for(int a=0;a<2;a++)m.dispatchMediaKeyEvent(new android.view.KeyEvent(now,SystemClock.uptimeMillis(),a,k,0));
+     return "Comando enviado ao player";
+    }catch(SecurityException blocked){return "Controle de mídia bloqueado";}
+
    case "ram":return memory(this);
    case "ping":return "Conectado  •  "+Build.MODEL;
-   default:return Control.run(op);
+   case "report":return Access.report(this);
+   case "apps":return Control.apps(this,op);
+   default:
+    if(Control.active==null && (op.startsWith("app:")||op.equals("home")||op.equals("settings")||op.equals("dev")||op.equals("wifi")||op.equals("menu"))){
+     if(op.equals("menu"))return Control.apps(this,"apps");
+     FutureTask<String> task=new FutureTask<>(()->{
+      Main a=Main.foreground;
+      if(a==null||a.screen!=1)return "Abra HY Mini no projetor ou ative Acessibilidade";
+      if(op.startsWith("app:"))return Control.apps(a,op);
+      if(op.equals("home"))a.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+      else a.startActivity(new Intent(op.equals("settings")?"android.settings.SETTINGS":op.equals("dev")?"android.settings.APPLICATION_DEVELOPMENT_SETTINGS":"android.settings.WIFI_SETTINGS"));
+      return "OK";
+     });
+     new Handler(Looper.getMainLooper()).post(task);
+     try{return task.get(3,TimeUnit.SECONDS);}catch(Exception e){task.cancel(false);return "Ação indisponível no projetor";}
+    }
+    return Control.run(op);
   }
  }
  static String memory(Context c){
