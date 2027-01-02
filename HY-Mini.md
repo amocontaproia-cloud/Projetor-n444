@@ -1,18 +1,26 @@
-# HY Mini 2.2
+# HY Mini 2.3
 
-Atualize o mesmo APK nos dois aparelhos. A versão 2.0 mantém a conexão da 1.3. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
+Atualize o mesmo APK nos dois aparelhos. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
 
 ## HY300 com Internet ADB
 
 1. Atualize o APK no celular e no projetor sem desinstalar. Deixe o HY Mini em modo projetor. Mantenha ambos no mesmo Wi-Fi privado.
-2. Ative Internet ADB no projetor. No celular, aguarde o estado Conectado e abra Opções → Internet ADB → Testar e ativar. Comece com 5555 ou informe a porta que o fabricante indicar.
+2. Ative Internet ADB no projetor. No celular, aguarde o estado Conectado e abra Opções → Internet ADB → Testar e ativar. Aguarde a busca. Use Manual somente se souber a porta correta.
 3. Se o Android pedir autorização no projetor, confirme apenas a solicitação que você iniciou. O celular aguarda até 45 segundos. Alguns aparelhos não mostram aviso.
 4. Quando aparecer ADB ativo, abra uma lista no projetor, mova o foco com as setas, pressione OK, Voltar e Início. O teste inicial valida a conexão e a execução de um comando simples. Cada app decide como reage às teclas.
-5. A porta fica salva após o teste. Se a conexão cair, use Opções → Internet ADB para testar novamente. Em caso de recusa, confira a porta e a opção Internet ADB. Se não houver resposta, verifique o Wi-Fi e o isolamento de clientes no roteador. O pareamento moderno por TLS com código separado não é compatível com esta opção.
+5. A porta fica salva após o teste bem-sucedido. Se a conexão cair, use Opções → Internet ADB para testar novamente. Em caso de recusa, confira a porta e a opção Internet ADB. Se não houver resposta, verifique o Wi-Fi e o isolamento de clientes no roteador. O pareamento moderno por TLS com código separado não é compatível com esta opção.
 
 O modo ADB envia setas, OK, Início, Voltar, Menu, Recentes, Notificações, Esc, mídia e Energia. Energia pode colocar o projetor em espera e interromper a rede. O volume e o mudo mantêm o caminho anterior. Texto ainda exige acessibilidade e os atalhos de apps podem exigir o receptor em primeiro plano. A opção de Bluetooth continua disponível com ADB desativado.
 
 ADB clássico transmite sem criptografia e permite ações de depuração. Nunca exponha a porta à internet. Para encerrar, escolha Desativar no celular e desligue Internet ADB no projetor. A primeira ação não revoga a autorização no Android. Para revogá-la, consulte as opções de desenvolvedor do projetor.
+
+## Descoberta automática
+
+O celular identifica o receptor pelo vínculo salvo, consulta a configuração que o Android permite ler e escuta os anúncios de serviço do ADB. A busca aceita apenas o endereço do projetor pareado. Na troca de Wi-Fi ou de Ethernet, o celular procura novamente o receptor enquanto o controle está aberto.
+
+A preferência é a porta clássica anunciada, seguida da configuração do projetor e da última porta confirmada. Sem essas informações, o aplicativo tenta 5555 se não houver anúncio de ADB moderno. Uma porta anunciada como TLS ou pareamento nunca é selecionada automaticamente para ADB clássico. A configuração do Android pode estar oculta ou desatualizada. Somente “ADB ativo” confirma que o teste foi aceito.
+
+Em caso de falha, toque em Copiar no diálogo de diagnóstico. Ele inclui IP local, porta ou tipo de serviço, modelo e indicadores de acessibilidade e depuração disponíveis. Não contém PIN nem chave de conexão. A busca não modifica a rede nem liga serviços no projetor.
 
 ## Alternativa via acessibilidade no projetor
 

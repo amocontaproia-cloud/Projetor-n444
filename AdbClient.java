@@ -8,7 +8,11 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 
 /** Single worker, one stream at a time. No command is retried after OPEN. */
 final class AdbClient implements Closeable {
-    private final Socket socket = new Socket();
+    private final Socket socket;
+
+    AdbClient() { this(new Socket()); }
+    AdbClient(Socket socket) { this.socket = socket; }
+
     private DataInputStream input;
     private OutputStream output;
     private int sequence;

@@ -96,7 +96,7 @@ tap(wait('^Internet ADB$'))
 tap(wait('(?i)testar e ativar'))
 for attempt in range(10):
     nodes = tree()
-    if any('ADB ativo' in n.get('text','') for n in nodes):
+    if any('ADB ativo · 5555' in n.get('text','') for n in nodes):
         break
     # Do not accept an authorization request automatically.
     if any('Autorize no projetor' in n.get('text','') for n in nodes):

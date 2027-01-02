@@ -117,6 +117,7 @@ public class Hub extends Service {
 
    case "ram":return memory(this);
    case "ping":return "Conectado  •  "+Build.MODEL;
+   case "network":return ReceiverNetwork.report(this);
    case "report":return Access.report(this);
    case "apps":return Control.apps(this,op);
    default:

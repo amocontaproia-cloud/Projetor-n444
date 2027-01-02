@@ -18,11 +18,15 @@ final class AdbMode {
     private AdbClient client;
     private boolean ready;
     private int pending;
+    private int generation;
+    private boolean finding;
+    private String details = "";
 
     AdbMode(Main activity) { this.activity = activity; }
 
     void reset() {
         disconnect();
+        details = "";
         host = null;
         status = "Aguardando conexão com o HY Mini";
     }
@@ -33,6 +37,8 @@ final class AdbMode {
     }
 
     private void disconnect() {
+        generation++;
+        finding = false;
         if (client != null) client.close();
         client = null;
         ready = false;
@@ -50,7 +56,7 @@ final class AdbMode {
         host = address;
         int port = activity.p.getInt(PORT, 0);
         status = "Pronto para testar";
-        if (port != 0) connect(port);
+        if (port != 0) detect();
     }
 
     void settings() {
@@ -58,6 +64,61 @@ final class AdbMode {
             activity.message("Conecte ao HY Mini primeiro");
             return;
         }
+        String info = details.isEmpty() ? host : details;
+        AlertDialog.Builder menu = new AlertDialog.Builder(activity)
+            .setTitle("Internet ADB")
+            .setMessage(status + "\n" + info + "\n\nBusca automática apenas no projetor pareado. Use uma rede de confiança e confirme o aviso no projetor, se aparecer.")
+            .setPositiveButton("Testar e ativar", (d, i) -> detect())
+            .setNeutralButton("Manual", (d, i) -> manual());
+        if (activity.p.contains(PORT) || finding || client != null) {
+            menu.setNegativeButton("Desativar", (d, i) -> {
+                forget();
+                activity.message(status);
+            });
+        } else {
+            menu.setNegativeButton("Fechar", null);
+        }
+        menu.show();
+    }
+
+    private void detect() {
+        if (host == null || finding) return;
+        disconnect();
+        finding = true;
+        int current = generation;
+        String address = host;
+        String id = activity.p.getString("id", "");
+        String token = activity.p.getString("token", "");
+        int saved = activity.p.getInt(PORT, 0);
+        show("Buscando porta ADB…");
+        worker.execute(() -> {
+            try (AdbDiscovery discovery = new AdbDiscovery(activity)) {
+                AdbRoute route = discovery.find(address, id, token);
+                activity.runOnUiThread(() -> {
+                    if (current != generation) return;
+                    finding = false;
+                    details = route.details(saved);
+                    int port = route.select(saved);
+                    if (port == 0) {
+                        show("ADB clássico indisponível");
+                        problem();
+                    } else {
+                        connect(port);
+                    }
+                });
+            } catch (Exception e) {
+                activity.runOnUiThread(() -> {
+                    if (current != generation) return;
+                    finding = false;
+                    details = "Confira a conexão do projetor e escolha Buscar novamente.";
+                    show("Falha ao consultar o HY Mini");
+                    problem();
+                });
+            }
+        });
+    }
+
+    private void manual() {
         EditText field = new EditText(activity);
         field.setInputType(InputType.TYPE_CLASS_NUMBER);
         field.setSingleLine();
@@ -65,27 +126,37 @@ final class AdbMode {
         field.setSelectAllOnFocus(true);
         field.setGravity(17);
         AlertDialog dialog = new AlertDialog.Builder(activity)
-            .setTitle("Internet ADB")
-            .setMessage(status + "\n\nAtive Internet ADB no projetor. Use apenas uma rede de confiança. Se aparecer uma solicitação, confirme no projetor.\n\n" + host + "   ·   Porta")
+            .setTitle("Porta do ADB clássico")
+            .setMessage(host)
             .setView(field)
-            .setPositiveButton("Testar e ativar", null)
-            .setNegativeButton("Fechar", null)
-            .setNeutralButton("Desativar", (d, i) -> {
-                forget();
-                activity.message(status);
-            }).create();
-        dialog.show();
+            .setPositiveButton("Conectar", null)
+            .setNegativeButton("Cancelar", null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            int port;
-            try { port = Integer.parseInt(field.getText().toString()); }
-            catch (NumberFormatException e) { port = 0; }
-            if (port < 1 || port > 65535) {
-                field.setError("Use uma porta entre 1 e 65535");
+            int port = AdbRoute.port(field.getText().toString());
+            if (port == 0) {
+                field.setError("Porta inválida ou reservada pelo HY Mini");
                 return;
             }
             dialog.dismiss();
-            if (host != null) connect(port);
+            if (host != null) {
+                details = host + " · Porta manual " + port;
+                connect(port);
+            }
         });
+    }
+
+    private void problem() {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        new AlertDialog.Builder(activity)
+            .setTitle(status)
+            .setMessage(details + "\n\nO áudio usa o HY Mini. Para navegar, confira Internet ADB ou ative HY Mini Controle no projetor.")
+            .setPositiveButton("Configurar", (d, i) -> settings())
+            .setNeutralButton("Copiar", (d, i) -> {
+                android.content.ClipboardManager clipboard =
+                    activity.getSystemService(android.content.ClipboardManager.class);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("HY Mini", status + "\n" + details));
+            })
+            .setNegativeButton("Fechar", null).show();
     }
 
     private void show(String text) {
@@ -109,7 +180,7 @@ final class AdbMode {
                     if (client != session) return;
                     ready = true;
                     activity.p.edit().putInt(PORT, port).apply();
-                    show("HY300 · ADB ativo");
+                    show("ADB ativo · " + activity.p.getInt(PORT, 0));
                 });
             } catch (Exception error) {
                 failure(session, error);
@@ -121,9 +192,10 @@ final class AdbMode {
         AdbClient.Button key;
         try { key = AdbClient.Button.valueOf(operation.toUpperCase(Locale.ROOT)); }
         catch (IllegalArgumentException ignored) { return false; }
+        if (finding) return true;
         if (client == null) {
             if (!activity.p.contains(PORT) || host == null) return false;
-            connect(activity.p.getInt(PORT, 5555));
+            detect();
             return true;
         }
         if (!ready || pending >= 5) {
@@ -138,7 +210,7 @@ final class AdbMode {
                 activity.runOnUiThread(() -> {
                     if (client == session) {
                         pending--;
-                        show("HY300 · ADB ativo");
+                        show("ADB ativo · " + activity.p.getInt(PORT, 0));
                     }
                 });
             } catch (Exception error) {
@@ -155,17 +227,12 @@ final class AdbMode {
             String reason = explain(error);
             disconnect();
             show(reason);
-            if (!activity.isFinishing() && !activity.isDestroyed()) {
-                new AlertDialog.Builder(activity).setTitle("Internet ADB")
-                    .setMessage(reason + "\n\nConfira a opção Internet ADB no projetor. A porta 5555 é uma sugestão. O áudio continua disponível pelo Wi-Fi.")
-                    .setPositiveButton("Configurar", (d, i) -> settings())
-                    .setNegativeButton("Fechar", null).show();
-            }
+            problem();
         });
     }
 
     private String explain(Exception error) {
-        if (error instanceof ConnectException) return "Conexão recusada na porta selecionada";
+        if (error instanceof ConnectException) return "Conexão ADB recusada";
         if (error instanceof SocketTimeoutException)
             return status.startsWith("Autorize") ? "Autorização não confirmada" : "Sem resposta do ADB";
         if (error instanceof GeneralSecurityException) return "Falha na chave local do celular";

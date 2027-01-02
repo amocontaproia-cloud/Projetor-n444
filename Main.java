@@ -10,6 +10,7 @@ import android.widget.*;
 import java.util.concurrent.*;
 public class Main extends Activity {
  final int blue=0xffb1d7ff, dark=0xff101720, white=0xfff3f6ff;
+ LocalNetwork localNetwork;
  final AdbMode adb = new AdbMode(this);
  SharedPreferences p;
  LinearLayout body;
@@ -28,7 +29,7 @@ public class Main extends Activity {
  Discovery finder;
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  public void onCreate(Bundle b){
-  super.onCreate(b);p=getSharedPreferences("hy",0);Hub.migrate(p);
+  super.onCreate(b);localNetwork=new LocalNetwork(this);p=getSharedPreferences("hy",0);Hub.migrate(p);
   Configuration c=getResources().getConfiguration();
   wide=c.screenWidthDp>=600;
   tv=(c.uiMode&15)==4||!getPackageManager().hasSystemFeature("android.hardware.touchscreen");
@@ -38,6 +39,7 @@ public class Main extends Activity {
   else choose();
  }
  void page(int n,String title){
+  localNetwork.stop();
   adb.reset();
   if(n!=2&&keyboard!=null){keyboard.close();keyboard=null;}
   if(finder!=null)finder.stopped=true;
@@ -178,6 +180,7 @@ public class Main extends Activity {
    search("",false);
   }else{
    new Remote(this);
+   localNetwork.start();
    search("",false);
   }
  }
@@ -335,5 +338,5 @@ public class Main extends Activity {
    });}
   });
  }
- protected void onDestroy(){adb.destroy();if(keyboard!=null)keyboard.close();if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
+ protected void onDestroy(){localNetwork.stop();adb.destroy();if(keyboard!=null)keyboard.close();if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
 }

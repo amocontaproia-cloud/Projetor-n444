@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.lusecurity.hymini" android:versionCode="7" android:versionName="2.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.lusecurity.hymini" android:versionCode="8" android:versionName="2.3">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
