@@ -39,6 +39,7 @@ final class FieldEvents {
         final BooleanSupplier valid;
         final Function<String, String> edits;
         private final Object output = new Object();
+        private volatile boolean closed;
 
         Session(Socket socket, BooleanSupplier valid, Function<String, String> edits) {
             this.socket = socket;
@@ -74,9 +75,9 @@ final class FieldEvents {
             try {
                 socket.setSoTimeout(0);
                 DataInputStream in = new DataInputStream(socket.getInputStream());
-                while (valid.getAsBoolean() && !socket.isClosed()) {
+                while (valid.getAsBoolean() && !closed && !socket.isClosed()) {
                     String frame = in.readUTF();
-                    if (!valid.getAsBoolean() || socket.isClosed()) break;
+                    if (!valid.getAsBoolean() || closed || socket.isClosed()) break;
                     String[] parts = frame.split(":", 3);
                     if (parts.length != 3 || !parts[0].equals("EDIT") ||
                         !parts[1].matches("[0-9]{1,12}") || !parts[2].startsWith("ime25:")) break;
@@ -88,7 +89,9 @@ final class FieldEvents {
         }
 
         void close() {
-            try { socket.close(); } catch (IOException ignored) { }
+            if (closed) return;
+            closed = true;
+            NetworkClose.later(socket);
             synchronized (FieldEvents.class) {
                 if (subscriber == this) {
                     subscriber = null;

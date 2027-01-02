@@ -58,7 +58,7 @@ public class Hub extends Service {
  }
  public int onStartCommand(Intent i,int flags,int start){return START_STICKY;}
  public void onDestroy(){running=false;ready=false;FieldEvents.stop();if(discovery!=null)discovery.unpublish();if(lock!=null&&lock.isHeld())lock.release();cancel();close();super.onDestroy();}
- void close(){try{if(ss!=null)ss.close();}catch(Exception ignored){}if(udp!=null)udp.close();}
+ void close(){NetworkClose.later(ss);if(udp!=null)udp.close();}
  void serve(){
   try{
    status="Testando conexão local…";

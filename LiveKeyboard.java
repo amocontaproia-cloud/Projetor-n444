@@ -18,6 +18,7 @@ final class LiveKeyboard {
     private final ExecutorService listener = Executors.newSingleThreadExecutor();
     private final ExecutorService writes = Executors.newSingleThreadExecutor();
     private volatile int generation;
+    private boolean destroyed;
     private volatile SSLSocket socket;
     private String host, id, token, field = "-", next, inFlight;
     private FrameLayout root;
@@ -43,7 +44,7 @@ final class LiveKeyboard {
     }
 
     void resume() {
-        if (watching || Main.foreground != activity || host == null ||
+        if (destroyed || watching || Main.foreground != activity || host == null ||
                 !activity.p.getBoolean("live25", true)) return;
         watching = true;
         int epoch = ++generation;
@@ -125,7 +126,7 @@ final class LiveKeyboard {
         watching = connected = false;
         SSLSocket old = socket;
         socket = null;
-        if (old != null) try { old.close(); } catch (IOException ignored) { }
+        NetworkClose.later(old);
         ui.removeCallbacksAndMessages(null);
         dismiss();
         field = "-";
@@ -133,7 +134,7 @@ final class LiveKeyboard {
     }
 
     void reset() { pause(); host = id = token = null; }
-    void destroy() { reset(); listener.shutdownNow(); writes.shutdownNow(); }
+    void destroy() { destroyed = true; reset(); listener.shutdownNow(); writes.shutdownNow(); }
 
     private void dismiss() {
         ui.removeCallbacks(flush);
@@ -280,7 +281,7 @@ final class LiveKeyboard {
         if (action.equals("edit")) dirty = false;
         timeout = () -> {
             if (epoch == generation && awaiting == request) {
-                try { channel.close(); } catch (IOException ignored) { }
+                NetworkClose.later(channel);
             }
         };
         ui.postDelayed(timeout, 3500);
@@ -292,7 +293,7 @@ final class LiveKeyboard {
                 out.writeUTF("EDIT:" + request + ":ime25:" + session + ":" + action + ":" + value);
                 out.flush();
             } catch (IOException e) {
-                try { channel.close(); } catch (IOException ignored) { }
+                NetworkClose.later(channel);
             }
         });
     }

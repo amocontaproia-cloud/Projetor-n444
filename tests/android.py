@@ -26,6 +26,7 @@ def start(pkg):
 host='dev.lusecurity.hymini'
 phone='dev.lusecurity.controller'
 shell('pm','grant',host,'android.permission.POST_NOTIFICATIONS')
+shell('pm','grant',phone,'android.permission.POST_NOTIFICATIONS')
 start(host)
 tap(wait('^No projetor$'))
 pin=wait(r'^\d{3} \d{3}$').get('text').replace(' ','')
@@ -114,9 +115,24 @@ tap(wait('^Internet ADB$'))
 wait('Cima · OK')
 print('Sequential navigation over ADB OK')
 shell('input','keyevent','4')
+phone_pid = shell('pidof',phone).strip()
+shell('input','keyevent','3')
+time.sleep(14)
+assert shell('pidof',phone).strip() == phone_pid, "Phone process died on backgrounding"
+assert 'AdbService' in shell('dumpsys','activity','services',phone), "ADB service stopped"
+start(phone)
+wait('ADB ativo')
+tap(wait('^Opções$'))
+tap(wait('^Internet ADB$'))
+wait('Reconexões · 0')
+print('Same ADB session survived backgrounding and keepalive OK')
+shell('input','keyevent','4')
+shell('input','keyevent','3')
 adb('tcpip','5555')
-time.sleep(5)
+time.sleep(18)
 adb('wait-for-device')
+start(phone)
+wait('ADB ativo')
 tap(wait('^Início$'))
 for _ in range(8):
     time.sleep(1)
@@ -161,3 +177,12 @@ time.sleep(16)
 wait('^Início$')
 assert not any(n.get('text')=='Pesquisa no projetor' for n in tree())
 print('Phone closes automatically OK')
+for _ in range(3):
+    shell('input','keyevent','3')
+    time.sleep(.5)
+    start(phone)
+    wait('ADB ativo')
+assert shell('pidof',phone).strip() == phone_pid
+crashes = shell('logcat','-d','-b','crash')
+assert 'Process: '+phone+',' not in crashes and 'Process: '+host+',' not in crashes, crashes[-3500:]
+print('Repeated pause/resume, persistent service, no app crashes OK')

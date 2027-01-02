@@ -1,6 +1,12 @@
-# HY Mini 2.6
+# HY Mini 2.7
 
 Atualize o mesmo APK nos dois aparelhos. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
+
+## Conexão persistente e estabilidade (2.7)
+
+O ADB agora pertence a um serviço em primeiro plano do celular, com notificação de controle ativo. Minimizar, voltar ou recriar a tela não encerra o socket. O serviço tenta primeiro a porta confirmada, testa a sessão após 12 segundos de inatividade e tenta recuperar a conexão automaticamente com pausas crescentes. A descoberta continua restrita ao HY Mini pareado. Não há bloqueio permanente de suspensão (wake lock). O Android, o Wi-Fi e o firmware do projetor podem interromper o serviço ou a conexão; forçar parada sempre encerra o aplicativo. Ao abrir novamente, o vínculo e a autorização são reutilizados quando válidos. Para parar voluntariamente, use Desconectar na notificação ou Opções → Internet ADB → Desativar.
+
+A falha Java de encerramento TLS durante a pausa da tela foi reproduzida no teste da 2.6. Agora o fechamento TLS roda fora da thread da interface, inclusive durante timeout e encerramento do servidor. Opções → Última falha mostra o último registro Java local, com tipos e linhas da pilha, sem texto de pesquisa, PIN ou token. O registro não oculta a falha nem reinicia o app à força.
 
 ## Pesquisa automática
 
@@ -16,7 +22,7 @@ O teclado do projetor avisa o celular pareado quando o Android abre ou fecha um 
 
 ## Estabilidade do controle
 
-Com o vínculo da 2.3 salvo, aguarde ADB ativo. A porta é descoberta novamente, sem fixar 3268. Após quatro segundos de pausa, o próximo toque verifica a sessão. Não há sondagem periódica em repouso. Se a conexão falhar, o celular tenta recuperar a porta confirmada e, se necessário, busca novamente o serviço. Use Buscar novamente se o IP do projetor mudar e a rede do celular continuar igual.
+Com o vínculo da 2.3 salvo, aguarde ADB ativo. A porta é descoberta novamente, sem fixar 3268. Após quatro segundos de pausa, o próximo toque verifica a sessão. Na versão 2.7, há uma verificação leve a cada 12 segundos de inatividade enquanto o serviço estiver executando. Se a conexão falhar, o celular tenta recuperar a porta confirmada e, se necessário, busca novamente o serviço. Use Buscar novamente se o IP do projetor mudar e a rede do celular continuar igual.
 
 A fila comporta 12 toques, um por vez. Um toque pendente por mais de seis segundos expira. Se o teste anterior ao envio falhar ou o canal for explicitamente recusado antes de abrir, o controle pode tentar o toque mais uma vez. Energia nunca é repetido. Em caso de entrega incerta, o celular avisa, descarta os toques pendentes e não repete o comando. Confira a projeção antes de tocar de novo.
 

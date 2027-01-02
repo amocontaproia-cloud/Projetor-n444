@@ -80,6 +80,7 @@ public class Main extends Activity {
   LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(0,-2,1);l.setMargins(dp(5),dp(6),dp(5),dp(6));r.addView(b,l);return b;
  }
  void choose(){
+  AdbService.stop(this);
   page(0,"Onde você está?");
   message("Use a mesma rede Wi-Fi nos dois aparelhos.");
   LinearLayout r=row();
@@ -88,6 +89,7 @@ public class Main extends Activity {
   if(tv)h.requestFocus();
  }
  void host(){
+  AdbService.stop(this);
   p.edit().putBoolean("host",true).putBoolean("phone",false).apply();
   page(1,"Código de conexão");
   if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0 && !p.getBoolean("asked",false)){
@@ -120,7 +122,7 @@ public class Main extends Activity {
    if(i==5){
     String result=Hub.ready?"Teste local concluído.":Hub.status;
     if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
-    new AlertDialog.Builder(this).setTitle("HY Mini 2.6").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
+    new AlertDialog.Builder(this).setTitle("HY Mini 2.7").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
    }
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
@@ -183,6 +185,7 @@ public class Main extends Activity {
    search("",false);
   }else{
    new Remote(this);
+   if(AdbService.enabled(p))AdbService.start(this,false,0);
    localNetwork.start();
    search("",false);
   }
@@ -198,6 +201,7 @@ public class Main extends Activity {
    actions.put("Diagnóstico do projetor", () -> command("report"));
    actions.put("Memória disponível", () -> command("ram"));
   }
+  actions.put("Última falha",()->CrashLog.show(this));
   actions.put("Conectar por IP", this::manualDialog);
   actions.put("Buscar novamente", () -> search("",false));
   actions.put("Trocar modo", () -> {
@@ -308,7 +312,7 @@ public class Main extends Activity {
  Keyboard keyboard;
  static volatile Main foreground;
  @Override public void onBackPressed(){if(!live.back())super.onBackPressed();}
- protected void onResume(){super.onResume();foreground=this;live.resume();}
+ protected void onResume(){super.onResume();foreground=this;live.resume();if(screen==2&&AdbService.enabled(p))AdbService.start(this,false,0);}
  protected void onPause(){live.pause();if(foreground==this)foreground=null;super.onPause();}
  void bluetooth(){
   if(Build.VERSION.SDK_INT<28){message("O celular precisa de Android 9 ou superior");return;}
@@ -346,7 +350,7 @@ public class Main extends Activity {
       if(result.equals("Pareie novamente"))forget();
       if(op.equals("ping")&&result.startsWith("Conectado")){
        p.edit().putString("ip",dest).apply();
-       if(expected.equals(p.getString("id",""))){adb.verified(dest);live.verified(dest);}
+       if(expected.equals(p.getString("id",""))){adb.verified(dest);live.verified(dest);if(AdbService.enabled(p)&&AdbService.status().startsWith("ADB ativo"))message(AdbService.status());}
       }
      }
     });
