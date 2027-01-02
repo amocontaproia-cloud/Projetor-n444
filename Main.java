@@ -61,14 +61,19 @@ public class Main extends Activity {
   if(n!=2||!p.contains("token"))live.detach();
   if(n!=2&&keyboard!=null){keyboard.close();keyboard=null;}
   if(finder!=null)finder.stopped=true;
+  work.getQueue().clear();
   searching=waiting=confirmed=false;
   version++;screen=n;timer.removeCallbacksAndMessages(null);
+  busy=false;connect=null;pin=null;
+  if(n==2&&p.contains("token")){
+   body=null;heading=null;code=null;info=null;
+   return; // Remote owns the entire window. Never inflate a throwaway pairing page.
+  }
   ScrollView sc=new ScrollView(this);sc.setFillViewport(true);
   sc.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff101720,dark,0xff101720}));
   body=new LinearLayout(this);body.setOrientation(1);body.setGravity(17);
   int pad=dp(Math.max(18,(getResources().getConfiguration().screenWidthDp-(wide?480:380))/2));
   body.setPadding(pad,dp(24),pad,dp(24));sc.addView(body);setContentView(sc);
-  busy=false;connect=null;
   heading=label(title,n==1?22:27,white);
   status=label("",16,0xffbcd0df);status.setVisibility(View.GONE);
  }
@@ -158,8 +163,10 @@ public class Main extends Activity {
   runOnUiThread(()->{if(visible()&&epoch==version)new AlertDialog.Builder(this).setTitle("IP do projetor").setMessage(result).setPositiveButton("OK",null).show();});
   });
  }
+ private final Runnable countdown=this::tick;
  void tick(){
-  timer.removeCallbacksAndMessages(null);
+  timer.removeCallbacks(countdown);
+  if(screen!=1||isFinishing()||isDestroyed())return;
   long sec=(Hub.until-SystemClock.elapsedRealtime())/1000;
   String c=Hub.code;
   boolean active=sec>0&&c.length()==6;
@@ -168,7 +175,7 @@ public class Main extends Activity {
   code.setText(!Hub.ready?"…":active?c.substring(0,3)+" "+c.substring(3):p.contains("guest")?"Celular salvo":"Expirado");
   info.setText(!Hub.ready?Hub.status:active?"ID  "+id+"     ·     "+String.format(java.util.Locale.US,"%d:%02d",sec/60,sec%60):p.contains("guest")?(Control.active==null?"Ative o controle para navegar":"Controle ativo"):"Em Opções, escolha Novo código");
   if(Hub.ready&&!Hub.status.isEmpty())message(Hub.status);else status.setVisibility(View.GONE);
-  timer.postDelayed(this::tick,1000);
+  if(visible())timer.postDelayed(countdown,Hub.ready?(active?2000:5000):500);
  }
  void settings(){
   String[] names={"Opções do desenvolvedor","Configurações do Android","Wi-Fi","Aplicativos","Sobre o dispositivo","Memória e endereço IP"};
@@ -265,7 +272,7 @@ public class Main extends Activity {
   if(connect!=null){connect.setEnabled(!working);connect.setText(working?title:"Conectar");}
  }
  void pair(){
-  if(busy||!visible()||pin==null)return;
+  if(busy||!visible()||pin==null||p.contains("token"))return;
   getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
   String c=pin.getText().toString();
   if(!c.matches("[0-9]{6}")){pin.setError("Digite os seis números");message("Faltam números no código."+(identity.isEmpty()?"":"  ·  ID "+identity.substring(0,10)));return;}
@@ -298,6 +305,7 @@ public class Main extends Activity {
   live.reset();
   adb.reset();
   if(finder!=null)finder.stopped=true;
+  work.getQueue().clear();
   Discovery find=new Discovery(this);finder=find;
   int v=++version;manual=ip;address=identity="";
   searching=true;waiting=pairing;confirmed=false;
@@ -333,8 +341,10 @@ public class Main extends Activity {
  @Override public Object onRetainNonConfigurationInstance(){return live.retain();}
  protected void onResume(){
   super.onResume();foreground=this;
+  if(screen==1)tick();
   if(screen==2&&p.contains("token")){
-   if(!searching&&address.isEmpty())search("",false);
+   String known=p.getString("ip","");
+   if(!searching&&(address.isEmpty()||(!known.isEmpty()&&!known.equals(address))))search("",false);
    live.resume();
    if(AdbService.enabled(p)){
     AdbService.start(this,false,0);
@@ -343,7 +353,7 @@ public class Main extends Activity {
    }
   }
  }
- protected void onPause(){live.pause();if(foreground==this)foreground=null;super.onPause();}
+ protected void onPause(){timer.removeCallbacks(countdown);live.pause();if(foreground==this)foreground=null;super.onPause();}
  void bluetooth(){
   if(Build.VERSION.SDK_INT<28){message("O celular precisa de Android 9 ou superior");return;}
   if(keyboard==null)keyboard=new Keyboard(this);
@@ -363,11 +373,13 @@ public class Main extends Activity {
   if(searching){message("Buscando o projetor…");return;}if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
  void send(String op,String auth){
   int v=version;String dest=address,expected=identity;
+  long sentAt=SystemClock.elapsedRealtime();
   boolean pairing=op.equals("pair");
   if(pairing){state(true,"Conectando…");message("Verificando o código…");}
   else if(op.equals("ping"))message("Conectando…");
   work.execute(()->{
    try{
+    if(!pairing && SystemClock.elapsedRealtime()-sentAt>6000)return;
     String result=Link.request(dest,expected,auth,op);
     runOnUiThread(()->{
      if(v!=version||isFinishing()||isDestroyed())return;state(false,"");

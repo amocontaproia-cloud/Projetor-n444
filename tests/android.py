@@ -6,9 +6,11 @@ def adb(*args):
 def shell(*args):return adb('shell',*args)
 def tree():
     try:
-        shell('uiautomator','dump','/sdcard/screen.xml')
+        shell('rm','-f','/sdcard/screen.xml')
+        result=shell('uiautomator','dump','/sdcard/screen.xml')
+        if 'dumped' not in result.lower():return []
         return list(ET.fromstring(adb('exec-out','cat','/sdcard/screen.xml')).iter('node'))
-    except (ET.ParseError,subprocess.TimeoutExpired):return []
+    except (ET.ParseError,subprocess.TimeoutExpired,subprocess.CalledProcessError):return []
 def wait(pattern):
     for _ in range(7):
         nodes=tree()
@@ -107,7 +109,7 @@ for attempt in range(10):
         raise SystemExit(0)
     time.sleep(0.4)
 else:
-    print('UI:',[n.get('text') for n in nodes if n.get('text')])
+    print('ADB status not shown')
     raise AssertionError('ADB connection failed')
 # Restart only this disposable emulator's daemon, keeping both apps alive.
 for name in ['Direita','Esquerda','Baixo','Cima']:
@@ -171,6 +173,21 @@ try:
         print(shell('logcat','-b','crash','-d')[-2000:])
         raise AssertionError("Remote keyboard selection not confirmed")
     print('Remote keyboard selection OK')
+    tap(wait('^Opções$'))
+    tap(wait('^Teclado do projetor$'))
+    tap(wait('^Usar HY Mini ao abrir o controle$'))
+    tap(wait('(?i)^confirmar$'))
+    time.sleep(1)
+    shell('input','keyevent','3')
+    time.sleep(.8)
+    shell('ime','set',old_ime)
+    assert shell('settings','get','secure','default_input_method').strip()==old_ime
+    start(phone)
+    for _ in range(18):
+        if shell('settings','get','secure','default_input_method').strip()==test_ime:break
+        time.sleep(.4)
+    else:raise AssertionError("Auto IME selection not confirmed")
+    print("Opt-in reselect on resume OK")
     time.sleep(1)
     shell('am','start','-W','-n',host+'/.EditorTest')
     wait('Editor PASS')

@@ -33,7 +33,17 @@ public final class CycleTest extends Main {
                     +" pss_kib="+Debug.getPss()+" retained="+retained);
             }
             if (count<target) recreate();
-            else finish();
+            else {
+                getWindow().getDecorView().postDelayed(() -> {
+                    System.gc();
+                    System.runFinalization();
+                    System.gc();
+                    int alive=0;
+                    for (WeakReference<CycleTest> ref:retired) if(ref.get()!=null) alive++;
+                    Log.i("HYBench","settled pss_kib="+Debug.getPss()+" retained="+alive);
+                    finish();
+                },5000);
+            }
         });
     }
     @Override protected void onDestroy() {

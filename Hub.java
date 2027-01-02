@@ -29,7 +29,7 @@ public class Hub extends Service {
   try{
    android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
    if(wifi!=null){lock=wifi.createMulticastLock("HY Mini");lock.acquire();}
-  }catch(Exception ignored){}
+  }catch(Exception e){CrashLog.event("Multicast indisponível");}
   discovery=new Discovery(this);discovery.publish();
   try{udp=new DatagramSocket(Link.PORT);new Thread(this::announce).start();}
   catch(Exception e){status="Use o IP em Opções";}
@@ -62,7 +62,21 @@ public class Hub extends Service {
   new Thread(this::serve,"HY-Receiver").start();
  }
  public int onStartCommand(Intent i,int flags,int start){return running?START_STICKY:START_NOT_STICKY;}
- public void onDestroy(){running=false;ready=false;FieldEvents.stop();if(discovery!=null)discovery.unpublish();try{if(lock!=null&&lock.isHeld())lock.release();}catch(RuntimeException e){CrashLog.event("Wi-Fi · falha ao liberar multicast");}CrashLog.loss("Serviço receptor encerrado");cancel();close();super.onDestroy();}
+ public void onDestroy(){
+  running=false;
+  ready=false;
+  FieldEvents.stop();
+  CrashLog.loss("Serviço receptor encerrado");
+  cancel();
+  close();
+  super.onDestroy();
+ }
+ // Only the receiver thread creates and releases discovery resources.
+ private void endDiscovery(){
+  if(discovery!=null)discovery.unpublish();
+  try{if(lock!=null&&lock.isHeld())lock.release();}
+  catch(RuntimeException e){CrashLog.event("Wi-Fi · falha ao liberar multicast");}
+ }
  void close(){NetworkClose.later(ss);NetworkClose.later(udp);}
  void serve(){
   try{
@@ -78,7 +92,7 @@ public class Hub extends Service {
     Socket client=null;
     try{
      client=ss.accept();
-     if(!client.getInetAddress().isSiteLocalAddress())continue;
+     if(!running||!client.getInetAddress().isSiteLocalAddress())continue;
      client.setSoTimeout(5500);
      ((javax.net.ssl.SSLSocket)client).startHandshake();
      diagnostic="";
@@ -99,7 +113,7 @@ public class Hub extends Service {
     finally{if(client!=null)try{client.close();}catch(IOException ignored){}}
    }
   }catch(Exception e){if(running){status="Teste local · "+Link.detail(e);CrashLog.loss("Receptor · "+e.getClass().getSimpleName());stopSelf();}}
-  finally{close();}
+  finally{close();endDiscovery();}
  }
  void announce(){
   while(running)try{
