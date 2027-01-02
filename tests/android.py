@@ -106,7 +106,28 @@ for attempt in range(10):
 else:
     print('UI:',[n.get('text') for n in nodes if n.get('text')])
     raise AssertionError('ADB connection failed')
+# Restart only this disposable emulator's daemon, keeping both apps alive.
+for name in ['Direita','Esquerda','Baixo','Cima']:
+    tap(wait('^'+name+'$'))
+tap(wait('^Opções$'))
+tap(wait('^Internet ADB$'))
+wait('Cima · OK')
+print('Sequential navigation over ADB OK')
+shell('input','keyevent','4')
+adb('tcpip','5555')
+time.sleep(5)
+adb('wait-for-device')
 tap(wait('^Início$'))
-time.sleep(2)
-assert any('launcher' in n.get('package','') for n in tree())
-print('ADB Home without Accessibility OK')
+for _ in range(6):
+    time.sleep(1)
+    if any('launcher' in n.get('package','') for n in tree()):
+        break
+else:
+    raise AssertionError('Home was not delivered after daemon restart')
+print('ADB Home without Accessibility after daemon restart OK')
+shell("am","start","-W","--activity-single-top","-n",phone+"/dev.lusecurity.hymini.Main")
+tap(wait('^Opções$'))
+tap(wait('^Internet ADB$'))
+wait('Reconexões · 1')
+wait('Início · OK')
+print('Automatic recovery confirmed in command history OK')

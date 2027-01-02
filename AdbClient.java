@@ -6,7 +6,7 @@ import java.nio.*;
 import java.security.GeneralSecurityException;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 
-/** Single worker, one stream at a time. No command is retried after OPEN. */
+/** Single worker, one stream at a time. Late frames from retired streams never belong to the current key. */
 final class AdbClient implements Closeable {
     private final Socket socket;
 
@@ -33,6 +33,7 @@ final class AdbClient implements Closeable {
             throw new IOException("Use o endereço local do projetor");
         socket.connect(new InetSocketAddress(address, port), 3500);
         socket.setTcpNoDelay(true);
+        socket.setKeepAlive(true);
         socket.setSoTimeout(6000);
         input = new DataInputStream(socket.getInputStream());
         output = socket.getOutputStream();
@@ -55,6 +56,35 @@ final class AdbClient implements Closeable {
         execute("echo HYMINI");
     }
 
+    static final class Refused extends IOException {
+        Refused() { super("Abertura do canal recusada"); }
+    }
+
+    static final class Rejected extends IOException {
+        Rejected() { super("O Android recusou o comando"); }
+    }
+
+    // Called on demand after idle time. A failed probe has no key side effects.
+    void probe() throws IOException {
+        socket.setSoTimeout(2000);
+        try {
+            execute("echo HYMINI");
+        } finally {
+            socket.setSoTimeout(5500);
+        }
+    }
+
+    private Packet next(int local) throws IOException {
+        for (int count = 0; count < 16; count++) {
+            Packet packet = receive();
+            if (packet.second == local) return packet;
+            if (packet.second > 0 && packet.second < local &&
+                    (packet.is("CLSE") || packet.is("OKAY") || packet.is("WRTE"))) continue;
+            throw new IOException("Canal ADB inesperado");
+        }
+        throw new IOException("Excesso de respostas antigas");
+    }
+
     void press(Button key) throws IOException {
         execute("input keyevent " + key.code + " && echo HYMINI");
     }
@@ -62,18 +92,19 @@ final class AdbClient implements Closeable {
     private void execute(String command) throws IOException {
         int local = ++sequence;
         send("OPEN", local, 0, ("shell:" + command + "\0").getBytes(US_ASCII));
-        Packet ready = receive();
+        Packet ready = next(local);
+        if (ready.is("CLSE") && ready.first == 0) throw new Refused();
         if (!ready.is("OKAY") || ready.second != local || ready.first == 0)
-            throw new IOException("Projetor recusou o canal ADB");
+            throw new IOException("Abertura ADB sem confirmação");
         int remote = ready.first;
         StringBuilder result = new StringBuilder();
         for (int i = 0; i < 32; i++) {
-            Packet packet = receive();
+            Packet packet = next(local);
             if (packet.first != remote || packet.second != local) break;
             if (packet.is("CLSE")) {
-                send("CLSE", local, remote, EMPTY);
+                // CLSE is terminal. Replying here can produce a stale close on some peers.
                 if (result.toString().trim().endsWith("HYMINI")) return;
-                throw new IOException("O Android recusou o comando");
+                throw new Rejected();
             }
             if (!packet.is("WRTE")) break;
             result.append(new String(packet.data, US_ASCII));

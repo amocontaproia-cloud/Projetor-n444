@@ -1,6 +1,14 @@
-# HY Mini 2.3
+# HY Mini 2.4
 
 Atualize o mesmo APK nos dois aparelhos. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
+
+## Estabilidade do controle
+
+Com o vínculo da 2.3 salvo, aguarde ADB ativo. A porta é descoberta novamente, sem fixar 3268. Após quatro segundos de pausa, o próximo toque verifica a sessão. Não há sondagem periódica em repouso. Se a conexão falhar, o celular tenta recuperar a porta confirmada e, se necessário, busca novamente o serviço. Use Buscar novamente se o IP do projetor mudar e a rede do celular continuar igual.
+
+A fila comporta 12 toques, um por vez. Um toque pendente por mais de seis segundos expira. Se o teste anterior ao envio falhar ou o canal for explicitamente recusado antes de abrir, o controle pode tentar o toque mais uma vez. Energia nunca é repetido. Em caso de entrega incerta, o celular avisa, descarta os toques pendentes e não repete o comando. Confira a projeção antes de tocar de novo.
+
+Opções → Internet ADB mostra até cinco eventos da sessão e o tempo entre toque e resposta. OK significa que o Android aceitou o comando. O aplicativo em primeiro plano pode ignorar a tecla. O histórico fica em memória e é apagado ao redefinir o vínculo ou encerrar a tela do controle.
 
 ## HY300 com Internet ADB
 

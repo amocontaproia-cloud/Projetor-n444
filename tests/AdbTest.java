@@ -74,7 +74,17 @@ public final class AdbTest {
             transaction(id++, "echo HYMINI", true);
             for (int code : new int[]{3,4,19,20,21,22,23,26,82,85,86,87,88,89,90,187,83,111})
                 transaction(id++, "input keyevent " + code + " && echo HYMINI", true);
-            transaction(id, "input keyevent 4 && echo HYMINI", false);
+            transaction(id++, "input keyevent 4 && echo HYMINI", false);
+            expect("OPEN", id);
+            reply("CLSE", 0, id++, new byte[0]);
+            transaction(id++, "echo HYMINI", true);
+            for (int i = 0; i < 100; i++) {
+                transaction(id, "input keyevent 19 && echo HYMINI", true);
+                reply("CLSE", 76, id++, new byte[0]);
+            }
+            expect("OPEN", id);
+            reply("OKAY", 76, id, new byte[0]);
+            // Disconnect before the confirmation, after accepting the key.
         }
     }
 
@@ -84,7 +94,8 @@ public final class AdbTest {
         reply("WRTE", 76, id, (success ? "HYMINI\r\n" : "denied").getBytes(US_ASCII));
         expect("OKAY", id);
         reply("CLSE", 76, id, new byte[0]);
-        expect("CLSE", id);
+        // Delayed close of a retired stream must never fail the next OPEN.
+        if (id == 2) reply("CLSE", 76, id, new byte[0]);
     }
 
     private void run() throws Exception {
@@ -110,6 +121,16 @@ public final class AdbTest {
                     } catch (IOException expected) {
                         check(expected.getMessage().contains("recusou"));
                     }
+                    try {
+                        client.press(AdbClient.Button.HOME);
+                        throw new AssertionError("OPEN rejection lost");
+                    } catch (AdbClient.Refused expected) { }
+                    client.probe();
+                    for (int i = 0; i < 100; i++) client.press(AdbClient.Button.UP);
+                    try {
+                        client.press(AdbClient.Button.OK);
+                        throw new AssertionError("Missing acknowledgement lost");
+                    } catch (EOFException expected) { }
                 } finally {
                     server.get(8, TimeUnit.SECONDS);
                 }

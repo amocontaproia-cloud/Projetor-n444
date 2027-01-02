@@ -17,7 +17,11 @@ final class AdbMode {
     private String status = "Aguardando conexão com o HY Mini";
     private AdbClient client;
     private boolean ready;
-    private int pending;
+    private final AdbQueue queue = new AdbQueue();
+    private final java.util.ArrayDeque<String> events = new java.util.ArrayDeque<>();
+    private boolean sending;
+    private long lastResponse;
+    private int recoveries;
     private int generation;
     private boolean finding;
     private String details = "";
@@ -26,6 +30,8 @@ final class AdbMode {
 
     void reset() {
         disconnect();
+        events.clear();
+        recoveries = 0;
         details = "";
         host = null;
         status = "Aguardando conexão com o HY Mini";
@@ -37,12 +43,17 @@ final class AdbMode {
     }
 
     private void disconnect() {
+        queue.clear();
+        closeTransport();
+    }
+
+    private void closeTransport() {
         generation++;
         finding = false;
         if (client != null) client.close();
         client = null;
         ready = false;
-        pending = 0;
+        sending = false;
     }
 
     void forget() {
@@ -64,7 +75,7 @@ final class AdbMode {
             activity.message("Conecte ao HY Mini primeiro");
             return;
         }
-        String info = details.isEmpty() ? host : details;
+        String info = (details.isEmpty() ? host : details) + history();
         AlertDialog.Builder menu = new AlertDialog.Builder(activity)
             .setTitle("Internet ADB")
             .setMessage(status + "\n" + info + "\n\nBusca automática apenas no projetor pareado. Use uma rede de confiança e confirme o aviso no projetor, se aparecer.")
@@ -82,8 +93,13 @@ final class AdbMode {
     }
 
     private void detect() {
+        queue.clear();
+        discover();
+    }
+
+    private void discover() {
         if (host == null || finding) return;
-        disconnect();
+        closeTransport();
         finding = true;
         int current = generation;
         String address = host;
@@ -103,7 +119,7 @@ final class AdbMode {
                         show("ADB clássico indisponível");
                         problem();
                     } else {
-                        connect(port);
+                        connect(port, false);
                     }
                 });
             } catch (Exception e) {
@@ -140,21 +156,23 @@ final class AdbMode {
             dialog.dismiss();
             if (host != null) {
                 details = host + " · Porta manual " + port;
-                connect(port);
+                queue.clear();
+                connect(port, false);
             }
         });
     }
 
     private void problem() {
+        queue.clear();
         if (activity.isFinishing() || activity.isDestroyed()) return;
         new AlertDialog.Builder(activity)
             .setTitle(status)
-            .setMessage(details + "\n\nO áudio usa o HY Mini. Para navegar, confira Internet ADB ou ative HY Mini Controle no projetor.")
+            .setMessage(details + history() + "\n\nO áudio usa o HY Mini. Para navegar, confira Internet ADB ou ative HY Mini Controle no projetor.")
             .setPositiveButton("Configurar", (d, i) -> settings())
             .setNeutralButton("Copiar", (d, i) -> {
                 android.content.ClipboardManager clipboard =
                     activity.getSystemService(android.content.ClipboardManager.class);
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("HY Mini", status + "\n" + details));
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("HY Mini", status + "\n" + details + history()));
             })
             .setNegativeButton("Fechar", null).show();
     }
@@ -164,14 +182,28 @@ final class AdbMode {
         activity.message(text);
     }
 
-    private void connect(int port) {
-        disconnect();
+    private void log(String text) {
+        if (events.size() == 5) events.removeFirst();
+        events.addLast(text);
+    }
+
+    private String history() {
+        if (events.isEmpty()) return "";
+        return "\n\nReconexões · " + recoveries + "\n" + String.join("\n", events);
+    }
+
+    private void connect(int port, boolean fastRecovery) {
+        closeTransport();
         String address = host;
+        String id = activity.p.getString("id", "");
+        String token = activity.p.getString("token", "");
         AdbClient session = new AdbClient();
         client = session;
-        show("Testando ADB · " + port);
+        show((fastRecovery ? "Reconectando · " : "Testando ADB · ") + port);
         worker.execute(() -> {
             try {
+                if (fastRecovery && !Link.request(address, id, token, "ping").startsWith("Conectado"))
+                    throw new java.io.IOException("Vínculo indisponível");
                 session.connect(address, port, activity.getNoBackupFilesDir(),
                     () -> activity.runOnUiThread(() -> {
                         if (client == session) show("Autorize no projetor · 45 s");
@@ -179,11 +211,26 @@ final class AdbMode {
                 activity.runOnUiThread(() -> {
                     if (client != session) return;
                     ready = true;
+                    lastResponse = System.nanoTime();
                     activity.p.edit().putInt(PORT, port).apply();
-                    show("ADB ativo · " + activity.p.getInt(PORT, 0));
+                    show("ADB ativo · " + port);
+                    pump();
                 });
             } catch (Exception error) {
-                failure(session, error);
+                session.close();
+                activity.runOnUiThread(() -> {
+                    if (client != session) return;
+                    String reason = explain(error);
+                    log("Porta " + port + " · " + reason);
+                    closeTransport();
+                    if (fastRecovery && !status.startsWith("Autorize") &&
+                            !(error instanceof GeneralSecurityException)) {
+                        discover();
+                    } else {
+                        show(reason);
+                        problem();
+                    }
+                });
             }
         });
     }
@@ -192,43 +239,99 @@ final class AdbMode {
         AdbClient.Button key;
         try { key = AdbClient.Button.valueOf(operation.toUpperCase(Locale.ROOT)); }
         catch (IllegalArgumentException ignored) { return false; }
-        if (finding) return true;
-        if (client == null) {
-            if (!activity.p.contains(PORT) || host == null) return false;
-            detect();
+        if (host == null || (!finding && client == null && !activity.p.contains(PORT))) return false;
+        if (!ready && (key == AdbClient.Button.POWER || status.startsWith("Autorize"))) {
+            activity.message("Aguarde o ADB ficar ativo");
             return true;
         }
-        if (!ready || pending >= 5) {
-            activity.message(status);
+        if (!queue.add(key, System.nanoTime())) {
+            activity.message("Aguarde os toques anteriores");
             return true;
         }
-        AdbClient session = client;
-        pending++;
-        worker.execute(() -> {
-            try {
-                session.press(key);
-                activity.runOnUiThread(() -> {
-                    if (client == session) {
-                        pending--;
-                        show("ADB ativo · " + activity.p.getInt(PORT, 0));
-                    }
-                });
-            } catch (Exception error) {
-                failure(session, error);
-            }
-        });
+        if (client == null && !finding) discover();
+        else pump();
         return true;
     }
 
-    private void failure(AdbClient session, Exception error) {
-        session.close();
-        activity.runOnUiThread(() -> {
-            if (client != session) return;
-            String reason = explain(error);
-            disconnect();
-            show(reason);
-            problem();
+    private void pump() {
+        if (sending || !ready || client == null) return;
+        long now = System.nanoTime();
+        AdbQueue.Tap tap = queue.next(now);
+        if (tap == null) return;
+        sending = true;
+        AdbClient session = client;
+        boolean idle = now - lastResponse > TimeUnit.SECONDS.toNanos(4);
+        worker.execute(() -> {
+            boolean sent = false;
+            try {
+                if (idle) session.probe();
+                sent = true;
+                session.press(tap.key);
+                activity.runOnUiThread(() -> {
+                    if (client != session) return;
+                    lastResponse = System.nanoTime();
+                    sending = false;
+                    queue.completed();
+                    long ms = TimeUnit.NANOSECONDS.toMillis(lastResponse - tap.time);
+                    log(label(tap.key) + " · OK · " + ms + " ms");
+                    show("ADB ativo · " + activity.p.getInt(PORT, 0));
+                    pump();
+                });
+            } catch (Exception error) {
+                boolean attempted = sent;
+                activity.runOnUiThread(() -> failed(session, tap, attempted, error));
+            }
         });
+    }
+
+    private void failed(AdbClient session, AdbQueue.Tap tap, boolean sent, Exception error) {
+        if (client != session) return;
+        sending = false;
+        String key = label(tap.key);
+        log(key + " · " + explain(error));
+        if (sent && error instanceof AdbClient.Rejected) {
+            queue.completed();
+            show(key + " · recusado");
+            pump();
+            return;
+        }
+        boolean retry = queue.retry(tap, sent, error);
+        closeTransport();
+        if (!retry) {
+            String warning = sent && !(error instanceof AdbClient.Refused)
+                ? "Sem confirmação. Confira a tela antes de repetir."
+                : "Toque não executado.";
+            log(key + " · " + warning);
+            android.widget.Toast.makeText(activity, key + " · " + warning,
+                android.widget.Toast.LENGTH_LONG).show();
+        }
+        if (tap.key == AdbClient.Button.POWER) {
+            show("Energia · confira a projeção");
+            return;
+        }
+        recoveries++;
+        connect(activity.p.getInt(PORT, 5555), true);
+    }
+
+    private static String label(AdbClient.Button key) {
+        switch (key) {
+            case HOME: return "Início";
+            case BACK: return "Voltar";
+            case UP: return "Cima";
+            case DOWN: return "Baixo";
+            case LEFT: return "Esquerda";
+            case RIGHT: return "Direita";
+            case POWER: return "Energia";
+            case RECENT: return "Recentes";
+            case NOTICE: return "Notificações";
+            case PLAY: return "Reprodução";
+            case PREV: return "Anterior";
+            case NEXT: return "Próximo";
+            case REW: return "Retroceder";
+            case FF: return "Avançar";
+            case STOP: return "Parar";
+            default: return key.name();
+        }
     }
 
     private String explain(Exception error) {
