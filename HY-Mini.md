@@ -1,18 +1,31 @@
-# HY Mini 2.7
+# HY Mini 2.8
 
-Atualize o mesmo APK nos dois aparelhos. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
+Atualize por cima da versão anterior nos dois aparelhos. Comece pelo projetor. Não apague os dados. No Android TV, o receptor aparece diretamente. Se o HY300 abrir na tela de pareamento do celular, escolha Opções → No projetor. Se já estiver como controle, escolha Opções → Trocar modo. No celular, o controle abre direto quando existe um vínculo salvo. No primeiro uso, compare o ID curto antes de confirmar o código. Em redes que bloqueiam anúncios, use Opções → Conectar por IP. O endereço direto também precisa estar liberado pelo roteador.
+
+## Teclado pelo celular
+
+1. Uma vez no projetor, entre em Teclado → 1. Ativar. Habilite HY Mini Teclado no Android apenas se confiar no aplicativo. Deixe o teclado habitual selecionado para que o HY Mini possa lembrar qual restaurar.
+2. No telefone, abra Opções → Internet ADB. Teste a conexão e autorize no projetor se solicitado. Use apenas em uma rede privada de confiança. A depuração clássica pode dar controle amplo do aparelho. Desative-a quando não precisar.
+3. Escolha Opções → Teclado do projetor → Usar HY Mini agora. Para repetir a seleção ao entrar no controle, use a opção Usar HY Mini ao abrir o controle. Essa preferência é opcional e começa desligada. A troca atua somente em teclados já habilitados. Exige ADB clássico autorizado e compatibilidade do firmware.
+4. Para desfazer, escolha Voltar ao teclado anterior. Isso também desativa a troca automática. Se não houver um anterior registrado, use Trocar teclado na projeção. Para deixar de receber eventos, abra Sincronização de texto e desative.
+
+Mantenha o controle aberto para receber avisos de pesquisa. O teclado embutido de um aplicativo pode não usar o teclado do Android. Evite digitar informações privadas. O filtro depende da marcação do campo pelo aplicativo. O rascunho do celular fica em RAM, válido para a mesma sessão por até cinco minutos. O celular não lê o texto que já estava no campo do projetor.
+
+## Diagnóstico
+
+Use Opções → Diagnóstico no aparelho afetado. Copie ou exporte o TXT pelo seletor de arquivos do Android. Limpar histórico remove os registros do app e oculta eventos do sistema anteriores à limpeza. O Android pode não fornecer um motivo. A última falha Java pode corresponder a uma execução anterior. Consumo de CPU é tempo acumulado do processo. O relatório mostra PSS, uma estimativa da parcela de RAM ocupada pelo processo. Sem envio automático.
 
 ## Conexão persistente e estabilidade (2.7)
 
 O ADB agora pertence a um serviço em primeiro plano do celular, com notificação de controle ativo. Minimizar, voltar ou recriar a tela não encerra o socket. O serviço tenta primeiro a porta confirmada, testa a sessão após 12 segundos de inatividade e tenta recuperar a conexão automaticamente com pausas crescentes. A descoberta continua restrita ao HY Mini pareado. Não há bloqueio permanente de suspensão (wake lock). O Android, o Wi-Fi e o firmware do projetor podem interromper o serviço ou a conexão; forçar parada sempre encerra o aplicativo. Ao abrir novamente, o vínculo e a autorização são reutilizados quando válidos. Para parar voluntariamente, use Desconectar na notificação ou Opções → Internet ADB → Desativar.
 
-A falha Java de encerramento TLS durante a pausa da tela foi reproduzida no teste da 2.6. Agora o fechamento TLS roda fora da thread da interface, inclusive durante timeout e encerramento do servidor. Opções → Última falha mostra o último registro Java local, com tipos e linhas da pilha, sem texto de pesquisa, PIN ou token. O registro não oculta a falha nem reinicia o app à força.
+A falha Java de encerramento TLS durante a pausa da tela foi reproduzida no teste da 2.6. Agora o fechamento TLS roda fora da thread da interface, inclusive durante timeout e encerramento do servidor. Opções → Diagnóstico mostra o último registro Java local, com tipos e linhas da pilha, sem texto de pesquisa, PIN ou token. O registro não oculta a falha nem reinicia o app à força.
 
 ## Pesquisa automática
 
 1. Atualize os dois aparelhos. Apenas no projetor, abra Teclado → 1. Ativar e habilite HY Mini Teclado no Android. Volte ao aplicativo e abra Teclado → 2. Escolher para selecioná-lo. Se a lista do fabricante for diferente, procure Idioma e entrada ou Teclado virtual. Um teclado pode interagir com o que você digita. Ative apenas se confiar no aplicativo.
 2. Deixe o controle aberto no celular e entre numa pesquisa no projetor com qualquer controle. Quando aparecer “Digite no celular”, use o teclado do telefone. Toque em Pesquisar para concluir. Fechar encerra a edição sem desfazer o texto já enviado.
-3. Para voltar ao teclado anterior, use Trocar teclado na projeção ou Teclado → 2. Escolher. Opções → Teclado automático no celular pausa os avisos, sem mudar o teclado do Android.
+3. Para voltar ao teclado anterior, use Trocar teclado na projeção ou Teclado → 2. Escolher. Opções → Teclado do projetor → Sincronização de texto no celular pausa os avisos, sem mudar o teclado do Android.
 
 ## Digitação rápida na versão 2.6
 

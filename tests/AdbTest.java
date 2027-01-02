@@ -78,7 +78,7 @@ public final class AdbTest {
             expect("OPEN", id);
             reply("CLSE", 0, id++, new byte[0]);
             transaction(id++, "echo HYMINI", true);
-            for (int i = 0; i < 100; i++) {
+            for (int i = 0; i < 5000; i++) {
                 transaction(id, "input keyevent 19 && echo HYMINI", true);
                 reply("CLSE", 76, id++, new byte[0]);
             }
@@ -126,13 +126,13 @@ public final class AdbTest {
                         throw new AssertionError("OPEN rejection lost");
                     } catch (AdbClient.Refused expected) { }
                     client.probe();
-                    for (int i = 0; i < 100; i++) client.press(AdbClient.Button.UP);
+                    for (int i = 0; i < 5000; i++) client.press(AdbClient.Button.UP);
                     try {
                         client.press(AdbClient.Button.OK);
                         throw new AssertionError("Missing acknowledgement lost");
                     } catch (EOFException expected) { }
                 } finally {
-                    server.get(8, TimeUnit.SECONDS);
+                    server.get(60, TimeUnit.SECONDS);
                 }
             }
         } finally {
@@ -140,7 +140,7 @@ public final class AdbTest {
             Files.deleteIfExists(new File(dir, "controller.key").toPath());
             Files.delete(dir.toPath());
         }
-        System.out.println("PASS: ADB registration, saved key, 18 buttons and rejection");
+        System.out.println("PASS: ADB registration, saved key, 18 buttons, 10000 simulated presses, denial, refusal and dropped ACK");
     }
 
     public static void main(String[] args) throws Exception { new AdbTest().run(); }

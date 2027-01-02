@@ -23,7 +23,19 @@ public class Main extends Activity {
  TextView heading;
  boolean wide,tv;
  String address="",identity="";
- ExecutorService work=Executors.newSingleThreadExecutor();
+ String exportText;
+ final ThreadPoolExecutor work=new ThreadPoolExecutor(1,1,15,TimeUnit.SECONDS,
+    new ArrayBlockingQueue<>(32),r->new Thread(r,"HY-Local"),(r,e)->{
+      if(!e.isShutdown())message("Aguarde o projetor responder");
+    });
+ boolean visible(){return foreground==this&&!isFinishing()&&!isDestroyed();}
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request==CrashLog.EXPORT){
+   String copy=exportText;exportText=null;
+   if(result==RESULT_OK&&data!=null)CrashLog.save(this,data.getData(),copy);
+  }
+ }
  Handler timer=new Handler(Looper.getMainLooper());
  int screen,version;
  boolean searching,waiting,confirmed;
@@ -35,14 +47,18 @@ public class Main extends Activity {
   wide=c.screenWidthDp>=600;
   tv=(c.uiMode&15)==4||!getPackageManager().hasSystemFeature("android.hardware.touchscreen");
   getWindow().setStatusBarColor(dark);getWindow().setNavigationBarColor(dark);
+  work.allowCoreThreadTimeOut(true);
+  live.restore(getLastNonConfigurationInstance());
   if(p.getBoolean("host",false))host();
   else if(p.getBoolean("phone",false))phone();
-  else choose();
+  else if(tv)host();
+  else phone();
  }
  void page(int n,String title){
   localNetwork.stop();
   live.reset();
   adb.reset();
+  if(n!=2||!p.contains("token"))live.detach();
   if(n!=2&&keyboard!=null){keyboard.close();keyboard=null;}
   if(finder!=null)finder.stopped=true;
   searching=waiting=confirmed=false;
@@ -95,7 +111,7 @@ public class Main extends Activity {
   if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0 && !p.getBoolean("asked",false)){
    p.edit().putBoolean("asked",true).apply();requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
   }
-  try{startForegroundService(new Intent(this,Hub.class));}catch(Exception e){Hub.status="Início bloqueado pelo Android";}
+  try{if(!Hub.ready)startService(new Intent(this,Hub.class));}catch(Exception e){Hub.status="Início bloqueado pelo Android";}
   if(!p.contains("guest")&&Hub.until<=SystemClock.elapsedRealtime())Hub.generate();
   code=label("",wide?88:56,white);
   code.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
@@ -110,7 +126,7 @@ public class Main extends Activity {
   button(actions,"Opções",false,this::hostMenu);
   tick();
  }
- void message(String text){status.setVisibility(View.VISIBLE);status.setText(text);}
+ void message(String text){if(status==null||isDestroyed()||isFinishing())return;status.setVisibility(View.VISIBLE);status.setText(text);}
  Button optionsButton(String name,Runnable fn){
   LinearLayout r=row();r.setPadding(0,dp(15),0,0);
   Button b=button(r,name,false,fn);
@@ -119,11 +135,7 @@ public class Main extends Activity {
  }
  void hostMenu(){
   new AlertDialog.Builder(this).setItems(new String[]{"Novo código","Ver endereço IP","Ajustes do Android","Desvincular celular","Desligar servidor","Diagnóstico"},(d,i)->{
-   if(i==5){
-    String result=Hub.ready?"Teste local concluído.":Hub.status;
-    if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
-    new AlertDialog.Builder(this).setTitle("HY Mini 2.7").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
-   }
+   if(i==5)CrashLog.show(this);
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
    if(i==2)settings();
@@ -132,6 +144,8 @@ public class Main extends Activity {
   }).show();
  }
  void showIp(){
+  int epoch=version;
+  work.execute(()->{
   String value="";
   try{
    android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
@@ -140,14 +154,16 @@ public class Main extends Activity {
     if(a.getAddress() instanceof java.net.Inet4Address && a.getAddress().isSiteLocalAddress())value+=a.getAddress().getHostAddress()+"\n";
   }catch(Exception ignored){}
   if(value.isEmpty())try{for(java.net.InterfaceAddress a:Link.lanes())value+=a.getAddress().getHostAddress()+"\n";}catch(Exception ignored){}
-  new AlertDialog.Builder(this).setTitle("IP do projetor").setMessage(value.isEmpty()?"Confira a conexão Wi-Fi":value.trim()).setPositiveButton("OK",null).show();
+  String result=value.isEmpty()?"Confira a conexão Wi-Fi":value.trim();
+  runOnUiThread(()->{if(visible()&&epoch==version)new AlertDialog.Builder(this).setTitle("IP do projetor").setMessage(result).setPositiveButton("OK",null).show();});
+  });
  }
  void tick(){
   timer.removeCallbacksAndMessages(null);
   long sec=(Hub.until-SystemClock.elapsedRealtime())/1000;
   String c=Hub.code;
   boolean active=sec>0&&c.length()==6;
-  String id=Hub.id.substring(0,Math.min(10,Hub.id.length()));
+  String id=Link.shortId(Hub.id);
   heading.setText(active?"Código de conexão":"HY Mini");
   code.setText(!Hub.ready?"…":active?c.substring(0,3)+" "+c.substring(3):p.contains("guest")?"Celular salvo":"Expirado");
   info.setText(!Hub.ready?Hub.status:active?"ID  "+id+"     ·     "+String.format(java.util.Locale.US,"%d:%02d",sec/60,sec%60):p.contains("guest")?(Control.active==null?"Ative o controle para navegar":"Controle ativo"):"Em Opções, escolha Novo código");
@@ -158,8 +174,7 @@ public class Main extends Activity {
   String[] names={"Opções do desenvolvedor","Configurações do Android","Wi-Fi","Aplicativos","Sobre o dispositivo","Memória e endereço IP"};
   String[] actions={Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,Settings.ACTION_SETTINGS,Settings.ACTION_WIFI_SETTINGS,Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,Settings.ACTION_DEVICE_INFO_SETTINGS};
   new AlertDialog.Builder(this).setTitle("Neste aparelho").setItems(names,(d,i)->{
-   if(i==5){String s=Hub.memory(this);try{for(java.net.InterfaceAddress a:Link.lanes())s+="\n"+a.getAddress().getHostAddress();}catch(Exception ignored){}
-    new AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK",null).show();return;}
+   if(i==5){message(Hub.memory(this));showIp();return;}
    try{startActivity(new Intent(actions[i]));}catch(Exception e){Toast.makeText(this,"Menu indisponível neste sistema",1).show();}
   }).show();
  }
@@ -185,26 +200,26 @@ public class Main extends Activity {
    search("",false);
   }else{
    new Remote(this);
-   if(AdbService.enabled(p))AdbService.start(this,false,0);
+   if(visible())AdbService.start(this,false,0);
    localNetwork.start();
    search("",false);
   }
  }
  void phoneMenu(){
-  if(busy)return;
   boolean saved=p.contains("token");
   java.util.LinkedHashMap<String,Runnable> actions = new java.util.LinkedHashMap<>();
+  if(!saved)actions.put("No projetor",this::host);
   if(saved){
    actions.put("Internet ADB", adb::settings);
-   actions.put("Teclado automático",live::options);
+   actions.put("Teclado do projetor",()->InputChoice.menu(this));
    actions.put("Teclado Bluetooth", this::bluetooth);
    actions.put("Diagnóstico do projetor", () -> command("report"));
    actions.put("Memória disponível", () -> command("ram"));
   }
-  actions.put("Última falha",()->CrashLog.show(this));
+  actions.put("Diagnóstico",()->CrashLog.show(this));
   actions.put("Conectar por IP", this::manualDialog);
   actions.put("Buscar novamente", () -> search("",false));
-  actions.put("Trocar modo", () -> {
+  if(saved)actions.put("Trocar modo", () -> {
    p.edit().putBoolean("phone",false).apply();
    choose();
   });
@@ -228,6 +243,8 @@ public class Main extends Activity {
  }
  void forget(){
   confirm("Apagar o vínculo deste celular?",()->{
+   live.clearDraft();
+   p.edit().remove(InputChoice.AUTO).apply();
    adb.forget();
    p.edit().remove("token").remove("id").remove("ip").apply();phone();
   });
@@ -248,7 +265,7 @@ public class Main extends Activity {
   if(connect!=null){connect.setEnabled(!working);connect.setText(working?title:"Conectar");}
  }
  void pair(){
-  if(busy)return;
+  if(busy||!visible()||pin==null)return;
   getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
   String c=pin.getText().toString();
   if(!c.matches("[0-9]{6}")){pin.setError("Digite os seis números");message("Faltam números no código."+(identity.isEmpty()?"":"  ·  ID "+identity.substring(0,10)));return;}
@@ -266,7 +283,7 @@ public class Main extends Activity {
  void key(LinearLayout r,String title,String op){button(r,title,false,()->command(op));}
  // Wi-Fi callbacks may arrive even while the paired peer remains reachable.
  void checkLocalNetwork(){
-  if(searching)return;
+  if(searching||!visible())return;
   if(address.isEmpty()||identity.isEmpty()){search("",false);return;}
   final int v=version;
   String dest=address, expected=identity, auth=p.getString("token","");
@@ -290,19 +307,20 @@ public class Main extends Activity {
    try{
     String[] found=find.find(saved,ip,last);
     runOnUiThread(()->{
-     if(v!=version)return;
+     if(v!=version||isFinishing()||isDestroyed())return;
      searching=false;address=found[0];identity=found[1];state(false,"");
      if(!saved.isEmpty()){send("ping",p.getString("token",""));return;}
      message("Projetor encontrado   ·   ID "+Link.shortId(identity));
-     if(waiting){waiting=false;pair();}
+     if(waiting){waiting=false;if(visible())pair();}
     });
    }catch(Exception e){runOnUiThread(()->{
-    if(v!=version)return;searching=waiting=false;state(false,"");message(reason(e));
+    if(v!=version||isFinishing()||isDestroyed())return;searching=waiting=false;state(false,"");message(reason(e));
    });}
   });
  }
  String reason(Exception e){
   if(e instanceof IllegalArgumentException||e instanceof java.net.UnknownHostException)return "IP inválido. Confira os quatro números.";
+  if(e instanceof Link.Failure && e.getMessage()!=null && e.getMessage().startsWith("Rede"))return "Sem resposta. Confira o IP, Wi-Fi e isolamento de clientes.";
   if(e instanceof Link.Failure)return e.getMessage();
   if(e instanceof javax.net.ssl.SSLException)return "TLS · "+Link.detail(e);
   if(e instanceof java.net.SocketTimeoutException)return "Tempo esgotado. Confira o Wi-Fi e se o projetor está ligado.";
@@ -312,7 +330,19 @@ public class Main extends Activity {
  Keyboard keyboard;
  static volatile Main foreground;
  @Override public void onBackPressed(){if(!live.back())super.onBackPressed();}
- protected void onResume(){super.onResume();foreground=this;live.resume();if(screen==2&&AdbService.enabled(p))AdbService.start(this,false,0);}
+ @Override public Object onRetainNonConfigurationInstance(){return live.retain();}
+ protected void onResume(){
+  super.onResume();foreground=this;
+  if(screen==2&&p.contains("token")){
+   if(!searching&&address.isEmpty())search("",false);
+   live.resume();
+   if(AdbService.enabled(p)){
+    AdbService.start(this,false,0);
+    AdbService.autoSelect(this);
+    if(AdbService.status().startsWith("ADB ativo"))message(AdbService.status());
+   }
+  }
+ }
  protected void onPause(){live.pause();if(foreground==this)foreground=null;super.onPause();}
  void bluetooth(){
   if(Build.VERSION.SDK_INT<28){message("O celular precisa de Android 9 ou superior");return;}
@@ -327,6 +357,7 @@ public class Main extends Activity {
   }
  }
  void command(String op){
+  if(!visible())return;
   if(adb.handle(op))return;
   if(keyboard!=null&&keyboard.send(op))return;
   if(searching){message("Buscando o projetor…");return;}if(address.isEmpty())search("",false);else send(op,p.getString("token",""));}
@@ -339,10 +370,11 @@ public class Main extends Activity {
    try{
     String result=Link.request(dest,expected,auth,op);
     runOnUiThread(()->{
-     if(v!=version)return;state(false,"");
+     if(v!=version||isFinishing()||isDestroyed())return;state(false,"");
      if(pairing&&result.matches("[A-F0-9]{64}")){
       p.edit().putString("token",result).putString("id",expected).putString("ip",dest).apply();phone();
      }else{
+      if(!visible()&&(op.equals("report")||result.startsWith("LIST")||result.equals("Pareie novamente")))return;
       if(op.equals("report"))new AlertDialog.Builder(this).setTitle("Projetor").setMessage(result).setPositiveButton("OK",null).show();
       else if(result.startsWith("LIST"))Remote.list(this,result);
       else if(!result.equals("OK"))message(result.startsWith("Conectado")?"HY300 · Conectado":result);
@@ -355,7 +387,7 @@ public class Main extends Activity {
      }
     });
    }catch(Exception e){runOnUiThread(()->{
-    if(v!=version)return;state(false,"");
+    if(v!=version||isFinishing()||isDestroyed())return;state(false,"");
     if(!pairing&&!op.equals("ping")&&manual.isEmpty()&&dest.equals(p.getString("ip",""))){p.edit().remove("ip").apply();search("",false);}
     else{message(reason(e));if(pairing){address=identity="";confirmed=false;}}
    });}

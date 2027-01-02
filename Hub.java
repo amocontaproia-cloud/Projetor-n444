@@ -49,16 +49,21 @@ public class Hub extends Service {
  public IBinder onBind(Intent i){return null;}
  public void onCreate(){
   super.onCreate();prefs=getSharedPreferences("hy",0);migrate(prefs);
+  try {
   NotificationManager nm=getSystemService(NotificationManager.class);
   nm.createNotificationChannel(new NotificationChannel("mini","Controle local",NotificationManager.IMPORTANCE_LOW));
   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE);
   startForeground(10,new Notification.Builder(this,"mini").setSmallIcon(android.R.drawable.ic_media_play)
    .setContentTitle("HY Mini • Projetor").setContentText("Toque para gerenciar o controle local").setOngoing(true).setContentIntent(open).build());
-  new Thread(this::serve).start();
+  } catch (RuntimeException e) {
+   running=false;status="Android bloqueou o serviço";CrashLog.loss("Receptor · início bloqueado");stopSelf();return;
+  }
+  CrashLog.event("Receptor iniciado");
+  new Thread(this::serve,"HY-Receiver").start();
  }
- public int onStartCommand(Intent i,int flags,int start){return START_STICKY;}
- public void onDestroy(){running=false;ready=false;FieldEvents.stop();if(discovery!=null)discovery.unpublish();if(lock!=null&&lock.isHeld())lock.release();cancel();close();super.onDestroy();}
- void close(){NetworkClose.later(ss);if(udp!=null)udp.close();}
+ public int onStartCommand(Intent i,int flags,int start){return running?START_STICKY:START_NOT_STICKY;}
+ public void onDestroy(){running=false;ready=false;FieldEvents.stop();if(discovery!=null)discovery.unpublish();try{if(lock!=null&&lock.isHeld())lock.release();}catch(RuntimeException e){CrashLog.event("Wi-Fi · falha ao liberar multicast");}CrashLog.loss("Serviço receptor encerrado");cancel();close();super.onDestroy();}
+ void close(){NetworkClose.later(ss);NetworkClose.later(udp);}
  void serve(){
   try{
    status="Testando conexão local…";
@@ -90,10 +95,10 @@ public class Hub extends Service {
      DataOutputStream out=new DataOutputStream(client.getOutputStream());
      phase="Resposta";
      out.writeUTF(handle(auth,op));out.flush();phase="Fim";
-    }catch(Exception e){if(ss.isClosed())break;if(!phase.equals("Fim"))diagnostic=phase+" · "+Link.detail(e);}
+    }catch(Exception e){if(!running||ss.isClosed())break;if(!phase.equals("Fim"))diagnostic=phase+" · "+Link.detail(e);}
     finally{if(client!=null)try{client.close();}catch(IOException ignored){}}
    }
-  }catch(Exception e){status="Teste local · "+Link.detail(e);stopSelf();}
+  }catch(Exception e){if(running){status="Teste local · "+Link.detail(e);CrashLog.loss("Receptor · "+e.getClass().getSimpleName());stopSelf();}}
   finally{close();}
  }
  void announce(){
@@ -131,6 +136,7 @@ public class Hub extends Service {
 
    case "ram":return memory(this);
    case "ping":return "Conectado  •  "+Build.MODEL;
+   case "imeStatus":return InputChoice.snapshot(this);
    case "network":return ReceiverNetwork.report(this);
    case "report":return Access.report(this);
    case "apps":return Control.apps(this,op);

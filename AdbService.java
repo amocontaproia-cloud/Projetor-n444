@@ -26,7 +26,77 @@ public final class AdbService extends Service {
     private volatile AdbClient client;
     private volatile boolean stopped, ready;
     private volatile String status = "Conectando ADB…", report = "";
-    private int failures, recoveries, currentPort;
+    private int failures, currentPort;
+    private volatile int recoveries;
+    private volatile long since;
+    private volatile String peerAddress;
+    private static long starting;
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.atomic.AtomicBoolean switching = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final long RESTART_GUARD = 3000;
+
+    static String summary() {
+        AdbService service = active;
+        if (service == null) return "Serviço ADB parado";
+        long start = service.since;
+        return service.status + "\nSessão ADB · " + (start==0 ? 0 : TimeUnit.NANOSECONDS.toSeconds(System.nanoTime()-start))
+            + " s\nReconexões · " + service.recoveries + "\nComandos pendentes · " + service.pending.get();
+    }
+
+    static void clearHistory() {
+        AdbService s = active;
+        if (s != null) s.enqueue(() -> {
+            s.history.clear();
+            s.report = "";
+            s.recoveries = 0;
+        });
+    }
+
+    private boolean enqueue(Runnable task) {
+        if (stopped) return false;
+        try { worker.execute(task); return true; }
+        catch (RejectedExecutionException e) { return false; }
+    }
+
+    static void selectKeyboard(Main a, boolean hy) {
+        AdbService service = active;
+        if (service == null || !enabled(a.p) || !service.ready) {
+            a.message("Conecte primeiro em Opções → Internet ADB");
+            return;
+        }
+        service.select(hy, false);
+    }
+
+    static void autoSelect(Main a) {
+        AdbService service = active;
+        if (service != null && service.ready && a.visible() && a.p.getBoolean(InputChoice.AUTO,false))
+            service.select(true,true);
+    }
+
+    private void select(boolean hy, boolean automatic) {
+        if (!switching.compareAndSet(false,true)) return;
+        if (!enqueue(() -> {
+            try {
+                if (stopped || !ready || !enabled(prefs) || (automatic &&
+                    (Main.foreground == null || !prefs.getBoolean(InputChoice.AUTO,false)))) return;
+                String answer = InputChoice.select(client,prefs,peerAddress,hy);
+                if (!automatic || !answer.equals("HY Mini já selecionado")) showResult(answer);
+            } catch (Exception error) {
+                if (!stopped) {
+                    CrashLog.event("Troca de teclado · " + reason(error));
+                    showResult("Confira o teclado e a versão 2.8 no projetor");
+                }
+            } finally { switching.set(false); }
+        })) switching.set(false);
+    }
+
+    private void showResult(String message) {
+        MAIN.post(() -> {
+            Main a = Main.foreground;
+            if (active == this && a != null && a.visible() && a.screen == 2)
+                android.widget.Toast.makeText(a,message,android.widget.Toast.LENGTH_LONG).show();
+        });
+    }
     private long lastResponse;
     private boolean authNeeded;
     private ScheduledFuture<?> wake;
@@ -38,14 +108,18 @@ public final class AdbService extends Service {
     }
 
     static void start(Main activity, boolean reconnect, int port) {
-        if (!enabled(activity.p)) return;
+        if (!activity.visible() || !enabled(activity.p)) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!reconnect && (active != null || now < starting)) return;
+        starting = now + RESTART_GUARD;
         Intent intent = new Intent(activity, AdbService.class);
         if (reconnect) intent.setAction(RECONNECT).putExtra("port", port);
-        try { activity.startForegroundService(intent); }
-        catch (RuntimeException error) { activity.message("Abra o controle para conectar o ADB"); }
+        try { activity.startService(intent); }
+        catch (RuntimeException error) { starting = 0; CrashLog.event("Início ADB bloqueado"); activity.message("Abra o controle para conectar o ADB"); }
     }
 
     static void stop(Main activity) {
+        starting = 0;
         activity.p.edit().putBoolean(ENABLED, false).apply();
         activity.stopService(new Intent(activity, AdbService.class));
     }
@@ -73,7 +147,7 @@ public final class AdbService extends Service {
                 try { service.deliver(key, at); }
                 finally { service.pending.decrementAndGet(); }
             });
-        } catch (RejectedExecutionException e) { service.pending.decrementAndGet(); }
+        } catch (RejectedExecutionException e) { service.pending.decrementAndGet(); return false; }
         return true;
     }
 
@@ -81,10 +155,20 @@ public final class AdbService extends Service {
         super.onCreate();
         prefs = getSharedPreferences("hy", 0);
         worker.setRemoveOnCancelPolicy(true);
-        active = this;
+        starting = 0;
+        try {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("adb27", "Controle do projetor", NotificationManager.IMPORTANCE_LOW));
         startForeground(NOTIFICATION, notification());
+        active = this;
+        CrashLog.event("Serviço ADB iniciado");
+        } catch (RuntimeException error) {
+            stopped = true;
+            CrashLog.loss("Início do serviço ADB · " + error.getClass().getSimpleName());
+            Main a = Main.foreground;
+            if (a != null && a.visible()) a.message("Android bloqueou o serviço ADB");
+            stopSelf();
+        }
     }
 
     private Notification notification() {
@@ -95,10 +179,11 @@ public final class AdbService extends Service {
         return new Notification.Builder(this, "adb27").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("HY Mini · Controle ativo").setContentText(status).setContentIntent(open)
             .setOngoing(true).setOnlyAlertOnce(true)
-            .addAction(new Notification.Action.Builder(null, "Desconectar", stop).build()).build();
+            .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel), "Desconectar", stop).build()).build();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (stopped) return START_NOT_STICKY;
         if ((intent != null && STOP.equals(intent.getAction())) || !enabled(prefs)) {
             prefs.edit().putBoolean(ENABLED, false).apply();
             stopSelf();
@@ -106,7 +191,7 @@ public final class AdbService extends Service {
         }
         boolean reconnect = intent != null && RECONNECT.equals(intent.getAction());
         int forced = reconnect ? intent.getIntExtra("port", 0) : 0;
-        worker.execute(() -> {
+        enqueue(() -> {
             if (stopped) return;
             if (reconnect) {
                 authNeeded = false;
@@ -128,6 +213,7 @@ public final class AdbService extends Service {
     @Override public void onDestroy() {
         stopped = true;
         if (active == this) active = null;
+        CrashLog.loss(enabled(prefs) ? "Serviço ADB interrompido" : "ADB desligado pelo usuário");
         NetworkClose.later(client);
         worker.shutdownNow();
         super.onDestroy();
@@ -135,15 +221,16 @@ public final class AdbService extends Service {
 
     private void emit(String value) {
         if (stopped) return;
+        boolean changed = !value.equals(status);
         status = value;
         report = "Reconexões · " + recoveries + "\n" + String.join("\n", history);
-        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-        main.post(() -> {
+        if (!changed) return;
+        MAIN.post(() -> {
             if (stopped || active != this) return;
             Main screen = Main.foreground;
             if (screen != null && screen.screen == 2 && enabled(screen.p)) screen.message(status);
             try { getSystemService(NotificationManager.class).notify(NOTIFICATION, notification()); }
-            catch (RuntimeException ignored) { }
+            catch (RuntimeException failure) { CrashLog.event("Notificação indisponível"); }
         });
     }
 
@@ -161,6 +248,7 @@ public final class AdbService extends Service {
         AdbClient old = client;
         client = null;
         ready = false;
+        since = 0;
         // All calls here are on the service's network worker.
         if (old != null) old.close();
     }
@@ -233,6 +321,7 @@ public final class AdbService extends Service {
         } catch (Exception error) {
             closeTransport();
             failures = Math.min(failures + 1, 10);
+            if (failures == 1) CrashLog.loss("Conexão ADB · " + reason(error));
             log(reason(error));
             emit(authNeeded ? "Autorize o ADB e reconecte" : "ADB · aguardando projetor");
             return false;
@@ -251,16 +340,26 @@ public final class AdbService extends Service {
         authNeeded = false;
         failures = 0;
         currentPort = port;
+        peerAddress = address;
+        since = System.nanoTime();
+        CrashLog.event("ADB conectado");
         ready = true;
         lastResponse = System.nanoTime();
         prefs.edit().putInt(PORT, port).apply();
         emit("ADB ativo · " + currentPort);
+        MAIN.post(() -> {
+            Main screen = Main.foreground;
+            if (active != this || screen == null || !screen.visible() || screen.screen != 2) return;
+            if (!screen.searching && !address.equals(screen.address)) screen.search(address,false);
+            autoSelect(screen);
+        });
         return true;
     }
 
     private void lost(Exception error) {
         log(reason(error));
         closeTransport();
+        CrashLog.loss("ADB · " + reason(error));
         recoveries++;
         failures = Math.min(10, failures + 1);
         emit("Reconectando ADB…");
@@ -270,8 +369,9 @@ public final class AdbService extends Service {
         if (stopped || authNeeded || !enabled(prefs) || System.nanoTime() - at > TAP_AGE) return;
         boolean retry = false;
         try {
+            if (!ready && failures > 0 && scheduled) return;
             if (!ready && !connect(0, false)) return;
-            if (System.nanoTime() - at > TAP_AGE) return;
+            if (stopped || !enabled(prefs) || System.nanoTime() - at > TAP_AGE) return;
             // An idle connection is checked before the key so retry cannot duplicate a command.
             if (System.nanoTime() - lastResponse > TimeUnit.SECONDS.toNanos(4)) {
                 try { client.probe(); }
@@ -281,7 +381,7 @@ public final class AdbService extends Service {
                     retry = true;
                 }
             }
-            if (System.nanoTime() - at > TAP_AGE) return;
+            if (stopped || !enabled(prefs) || System.nanoTime() - at > TAP_AGE) return;
             try { client.press(key); }
             catch (AdbClient.Refused error) {
                 lost(error);
@@ -299,7 +399,7 @@ public final class AdbService extends Service {
             lost(e);
             log(label(key) + " · sem confirmação");
             if (key != AdbClient.Button.POWER) connect(0, false);
-        } finally { plan(); }
+        } finally { if (ready || !scheduled) plan(); }
     }
 
     private String reason(Exception error) {

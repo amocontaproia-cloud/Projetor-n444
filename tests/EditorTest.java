@@ -18,7 +18,7 @@ public final class EditorTest extends Activity {
         super.onCreate(saved);
         if (getIntent().getBooleanExtra("notify", false)) {
             FieldEvents.update(java.util.UUID.randomUUID().toString());
-            new Handler(Looper.getMainLooper()).postDelayed(() -> FieldEvents.update("-"), 16000);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> FieldEvents.update("-"), 25000);
             finish();
             return;
         }
@@ -57,7 +57,7 @@ public final class EditorTest extends Activity {
                 String prefix;
                 int step;
                 long start;
-                final String[] values = {"Filmes", "Filmes de ação!", "Filmes de ação", "", "ação: café"};
+                final String[] values = {"Filmes 🎞️", "Filmes de ação!", "Filmes de ação", "", "ação: café"};
                 void send(String action, String value) throws IOException {
                     java.io.DataOutputStream out = new java.io.DataOutputStream(channel.getOutputStream());
                     out.writeUTF("EDIT:" + step + ":" + prefix + action + ":" + value);

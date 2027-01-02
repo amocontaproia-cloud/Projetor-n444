@@ -64,7 +64,7 @@ public final class ProjectorIme extends InputMethodService {
         boolean paired = prefs.getBoolean("host", false) && prefs.contains("guest") && Hub.ready;
         if (!paired || !allowed(editor) || getCurrentInputConnection() == null) {
             release();
-            caption.setText("Use outro teclado neste campo");
+            if(caption!=null)caption.setText("Use outro teclado neste campo");
             return;
         }
         if (field == null || target != getCurrentInputConnection()) {
@@ -74,7 +74,7 @@ public final class ProjectorIme extends InputMethodService {
             field = UUID.randomUUID().toString();
             FieldEvents.update(field);
         }
-        caption.setText("HY Mini   ·   Digite no celular");
+        if(caption!=null)caption.setText("HY Mini   ·   Digite no celular");
     }
 
     private void release() {
@@ -115,7 +115,7 @@ public final class ProjectorIme extends InputMethodService {
         boolean close = "close26".equals(operation);
         if (!go && !edit && !close && !"close".equals(operation)) return "INVALID";
         if ((go || edit || close) && !draft.equals(text)) {
-            if (!target.setComposingText(text, 1)) return "ERROR";
+            if (!(text.isEmpty() ? target.commitText("",1) : target.setComposingText(text, 1))) return "ERROR";
             draft = text;
         }
         if (edit) return "OK";

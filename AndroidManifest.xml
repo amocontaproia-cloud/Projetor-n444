@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.lusecurity.hymini" android:versionCode="12" android:versionName="2.7">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.lusecurity.hymini" android:versionCode="13" android:versionName="2.8">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
@@ -22,7 +22,7 @@
 <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
 </queries>
 <application android:name=".CrashLog" android:label="HY Mini" android:allowBackup="false" android:icon="@drawable/icon" android:banner="@drawable/banner" android:theme="@android:style/Theme.Material.NoActionBar">
-<activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
+<activity android:name=".Main" android:launchMode="singleTop" android:exported="true" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
 </activity>
 <service android:name=".Control" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="HY Mini Controle">

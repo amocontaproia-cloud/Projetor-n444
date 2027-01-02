@@ -5,6 +5,12 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [32, 34]
+    env:
+      API_LEVEL: ${{ matrix.api }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -22,10 +28,10 @@ jobs:
           test "$(stat -c %s HY-Mini.apk)" -lt 1000000
       - uses: actions/upload-artifact@v4
         with:
-          name: HY-Mini-teste
+          name: HY-Mini-teste-${{ matrix.api }}
           path: HY-Mini.apk
-      - name: Testar descoberta e pareamento no Android 14
-        timeout-minutes: 12
+      - name: Testar descoberta e pareamento na API ${{ matrix.api }}
+        timeout-minutes: 16
         run: |
           export KEYSTORE="$RUNNER_TEMP/controller.p12" PASS="$(openssl rand -hex 24)"
           keytool -genkeypair -keystore "$KEYSTORE" -alias test -storepass:env PASS -keyalg RSA -validity 3650 -dname "CN=HY Mini Test"

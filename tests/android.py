@@ -25,9 +25,11 @@ def start(pkg):
     shell('am','start','-W','-n',pkg+'/dev.lusecurity.hymini.Main')
 host='dev.lusecurity.hymini'
 phone='dev.lusecurity.controller'
-shell('pm','grant',host,'android.permission.POST_NOTIFICATIONS')
-shell('pm','grant',phone,'android.permission.POST_NOTIFICATIONS')
+if int(shell('getprop','ro.build.version.sdk').strip())>=33:
+    for package in (phone,host):
+        shell('pm','grant',package,'android.permission.POST_NOTIFICATIONS')
 start(host)
+tap(wait('^Opções$'))
 tap(wait('^No projetor$'))
 pin=wait(r'^\d{3} \d{3}$').get('text').replace(' ','')
 identity=wait('^ID +').get('text').split()[1]
@@ -40,7 +42,7 @@ assert any(n.get("package")=="com.android.settings" for n in tree()), "Settings 
 print("Activation menu + Accessibility settings OK")
 print('Host running with local TLS check OK',flush=True)
 start(phone)
-tap(wait('^No celular$'))
+
 wait('Projetor encontrado.*'+identity)
 print('Automatic network discovery and identity verified',flush=True)
 tap(next(n for n in tree() if n.get('class')=='android.widget.EditText'))
@@ -158,24 +160,53 @@ old_ime = shell('settings','get','secure','default_input_method').strip()
 test_ime = host + '/.ProjectorIme'
 try:
     shell('ime','enable',test_ime)
-    shell('ime','set',test_ime)
+    tap(wait('^Opções$'))
+    tap(wait('^Teclado do projetor$'))
+    tap(wait('^Usar HY Mini agora$'))
+    tap(wait('(?i)^confirmar$'))
+    for _ in range(15):
+        if shell('settings','get','secure','default_input_method').strip()==test_ime: break
+        time.sleep(.4)
+    else:
+        print(shell('logcat','-b','crash','-d')[-2000:])
+        raise AssertionError("Remote keyboard selection not confirmed")
+    print('Remote keyboard selection OK')
     time.sleep(1)
     shell('am','start','-W','-n',host+'/.EditorTest')
     wait('Editor PASS')
     print('Live editing, accents, clearing, search, password flags and stale session OK')
+    shell('input','keyevent','4')
+    start(phone)
+    tap(wait('^Opções$'))
+    tap(wait('^Teclado do projetor$'))
+    tap(wait('^Voltar ao teclado anterior$'))
+    for _ in range(15):
+        if shell('settings','get','secure','default_input_method').strip()==old_ime: break
+        time.sleep(.4)
+    else: raise AssertionError('Keyboard restore failed')
+    print('Remote keyboard restore OK')
 finally:
     shell('ime','set',old_ime)
     shell('ime','disable',test_ime)
 start(phone)
 time.sleep(2)
-shell('am','start','-n',host+'/.EditorTest','--ez','notify','true')
+shell('am','start','-W','-n',host+'/.EditorTest','--ez','notify','true')
+start(phone)
 wait('Pesquisa no projetor')
-assert 'mInputShown=true' in shell('dumpsys','input_method')
+for _ in range(12):
+    if 'mInputShown=true' in shell('dumpsys','input_method'):break
+    time.sleep(.4)
+else:raise AssertionError("Native keyboard not visible")
 assert any(n.get('content-desc')=='Pesquisa no projetor' for n in tree())
 print('Phone opens native keyboard on test event OK')
-time.sleep(16)
+shell('input','keyevent','3')
+time.sleep(.7)
+start(phone)
+wait('Pesquisa no projetor')
+print('Return while editor open OK')
+time.sleep(25)
 wait('^Início$')
-assert not any(n.get('text')=='Pesquisa no projetor' for n in tree())
+assert not any(n.get('content-desc')=='Pesquisa no projetor' for n in tree())
 print('Phone closes automatically OK')
 for _ in range(3):
     shell('input','keyevent','3')
@@ -183,6 +214,27 @@ for _ in range(3):
     start(phone)
     wait('ADB ativo')
 assert shell('pidof',phone).strip() == phone_pid
+tap(wait('^Opções$'))
+tap(wait('^Diagnóstico$'))
+wait('Última falha Java|Memória do processo')
+wait('(?i)exportar txt')
+shell('input','keyevent','4')
+print('Diagnostics dialog OK')
+shell('settings','put','system','accelerometer_rotation','0')
+for turn in [1,0]:
+    shell('settings','put','system','user_rotation',str(turn))
+    time.sleep(1)
+    wait('ADB ativo')
+    assert shell('pidof',phone).strip()==phone_pid
+print('Rotation requests and PID OK')
+shell('input','keyevent','223')
+time.sleep(2)
+shell('input','keyevent','224')
+shell('wm','dismiss-keyguard')
+start(phone)
+wait('ADB ativo')
+assert shell('pidof',phone).strip()==phone_pid
+print('Screen off and unlock OK')
 crashes = shell('logcat','-d','-b','crash')
 assert 'Process: '+phone+',' not in crashes and 'Process: '+host+',' not in crashes, crashes[-3500:]
 print('Repeated pause/resume, persistent service, no app crashes OK')

@@ -85,6 +85,13 @@ final class AdbClient implements Closeable {
         throw new IOException("Excesso de respostas antigas");
     }
 
+    void selectInput(String component) throws IOException {
+        if (component == null || component.length() > 240 ||
+                !component.matches("[A-Za-z][A-Za-z0-9_.]*/[.A-Za-z_][.A-Za-z0-9_]*"))
+            throw new IOException("Teclado inválido");
+        execute("ime set " + component + " && echo HYMINI");
+    }
+
     void press(Button key) throws IOException {
         execute("input keyevent " + key.code + " && echo HYMINI");
     }

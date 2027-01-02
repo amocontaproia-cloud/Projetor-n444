@@ -74,7 +74,7 @@ final class Discovery {
     try{return Link.verify(ip,saved);}catch(Exception e){error=e;}
    }
    if(error!=null)throw error;
-   throw new Link.Failure("Não encontrei o projetor. Confira o Wi-Fi ou use Opções → Conectar por IP.",null);
+   throw new Link.Failure("Não encontrei o projetor. Verifique isolamento no Wi-Fi ou use Opções → Conectar por IP.",null);
   }finally{
    stopped=true;udp.interrupt();
    try{nsd.stopServiceDiscovery(listener);}catch(Exception ignored){}

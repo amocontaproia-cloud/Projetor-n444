@@ -46,16 +46,16 @@ final class Keyboard implements BluetoothProfile.ServiceListener {
     public void onConnectionStateChanged(BluetoothDevice d,int state){
      if(closed)return;
      if(state==BluetoothProfile.STATE_CONNECTED){
-      if(d.equals(target))say("Teclado conectado · "+d.getName());
+      if(d!=null&&d.equals(target))say("Teclado conectado");
       else say("Em Bluetooth, selecione o projetor pareado");
      }
-     if(d.equals(target)&&state==BluetoothProfile.STATE_DISCONNECTED){target=null;say("Teclado desconectado");}
+     if(d!=null&&d.equals(target)&&state==BluetoothProfile.STATE_DISCONNECTED){target=null;say("Teclado desconectado");}
     }
    }))say("O Android recusou o modo teclado");
   }catch(Exception e){say("Falha ao registrar o teclado");}
  }
  void devices(){
-  if(closed||a.isFinishing()||a.isDestroyed())return;
+  if(closed||!a.visible())return;
   try{
    ArrayList<BluetoothDevice> list=new ArrayList<>(adapter.getBondedDevices());
    ArrayList<String> names=new ArrayList<>();names.add("Tornar celular visível por 120 segundos");

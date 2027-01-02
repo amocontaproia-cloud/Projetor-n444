@@ -2,7 +2,7 @@
 set -euo pipefail
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-image='system-images;android-34;default;x86_64'
+image="system-images;android-${API_LEVEL:-34};default;x86_64"
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 "$sdk/sdkmanager" 'emulator' "$image" >/dev/null
@@ -25,6 +25,7 @@ adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+bash tests/bench.sh
 # The host-only fixture is built after the release APK has been archived.
 cp AndroidManifest.xml "$RUNNER_TEMP/base.xml"
 cp tests/EditorTest.java .

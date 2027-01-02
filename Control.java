@@ -45,7 +45,7 @@ public class Control extends AccessibilityService {
   AccessibilityNodeInfo node=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
   if(op.startsWith("text:")){
    if(node==null||!node.isEditable())return "Selecione um campo de texto no projetor";
-   if(node.isPassword())return "Digite senhas diretamente no projetor";
+   if(node.isPassword() || (node.getInputType() & 15)!=1 || java.util.Arrays.asList(128,144,224).contains(node.getInputType() & 4080))return "Digite senhas diretamente no projetor";
    Bundle data=new Bundle();data.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,op.substring(5));
    return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,data)?"Texto enviado":"Campo incompatível";
   }

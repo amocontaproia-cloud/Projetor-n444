@@ -6,6 +6,14 @@ import android.provider.Settings;
 import android.view.inputmethod.*;
 
 final class KeyboardSetup {
+    static String state(android.content.Context context) {
+        try {
+            String value = InputChoice.snapshot(context);
+            return value.startsWith("IME28|hy|") ? "HY Mini selecionado" :
+                value.startsWith("IME28|other|") ? "outro teclado" : "HY Mini desativado";
+        } catch (RuntimeException e) { return "indisponível"; }
+    }
+
     static void show(Main activity) {
         InputMethodManager manager = activity.getSystemService(InputMethodManager.class);
         ComponentName component = new ComponentName(activity, ProjectorIme.class);

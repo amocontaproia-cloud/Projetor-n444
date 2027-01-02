@@ -26,6 +26,24 @@ final class LiveKeyboard {
     private EditText input;
     private TextView status;
     private boolean connected, watching, busy, closing, dirty;
+    // Short-lived RAM only. An old search cannot be restored into a different editor.
+    static final class Draft {
+        final String field, text;
+        final boolean dirty;
+        final long time = SystemClock.elapsedRealtime();
+        Draft(String field,String text,boolean dirty) {
+            this.field=field; this.text=text; this.dirty=dirty;
+        }
+    }
+    private Draft draft;
+    void clearDraft() { draft=null; }
+    Object retain() { return draft; }
+    void restore(Object value) { if (value instanceof Draft) draft=(Draft)value; }
+    String describe(){
+        if(!activity.p.getBoolean("live25",true))return "teclado automático desativado";
+        return "teclado " + (connected ? (input!=null ? "em edição" : "conectado") :
+            watching ? "conectando" : "sem conexão") + " · envios pendentes " + ((busy?1:0)+(next==null?0:1));
+    }
     private int failures;
     private long serial, awaiting;
     private Runnable timeout;
@@ -80,6 +98,7 @@ final class LiveKeyboard {
         } catch (Exception ignored) {
             ui.post(() -> {
                 if (epoch != generation) return;
+                if (connected || failures==0) CrashLog.loss("Teclado · " + ignored.getClass().getSimpleName());
                 disconnected();
                 long delay = Math.min(4000, 300L << Math.min(failures++, 4));
                 ui.postDelayed(() -> { if (epoch == generation) resume(); }, delay);
@@ -96,6 +115,7 @@ final class LiveKeyboard {
             dismiss();
             field = value;
             if (!value.equals("-")) open();
+            else clearDraft();
         } else if (returning && input != null) {
             note("");
             if (dirty && !closing) { next = "edit"; send(); }
@@ -122,6 +142,8 @@ final class LiveKeyboard {
     }
 
     void pause() {
+        if (input != null && !closing && !field.equals("-"))
+            draft = new Draft(field, input.getText().toString(),dirty || busy);
         generation++;
         watching = connected = false;
         SSLSocket old = socket;
@@ -134,13 +156,21 @@ final class LiveKeyboard {
     }
 
     void reset() { pause(); host = id = token = null; }
-    void destroy() { destroyed = true; reset(); listener.shutdownNow(); writes.shutdownNow(); }
+    void detach(){ reset();clearDraft();root=null; }
+    void destroy() { destroyed = true; reset(); listener.shutdown(); writes.shutdown(); root=null; }
 
     private void dismiss() {
         ui.removeCallbacks(flush);
         if (timeout != null) ui.removeCallbacks(timeout);
-        if (input != null) activity.getSystemService(InputMethodManager.class)
-            .hideSoftInputFromWindow(input.getWindowToken(), 0);
+        EditText old = input;
+        input = null;
+        if (old != null) {
+            old.setOnEditorActionListener(null);
+            if (old.isAttachedToWindow() && old.getWindowToken()!=null) {
+                try { activity.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(old.getWindowToken(), 0); }
+                catch (RuntimeException error) { CrashLog.event("Android não ocultou o teclado"); }
+            }
+        }
         if (dock != null && dock.getParent() instanceof android.view.ViewGroup)
             ((android.view.ViewGroup) dock.getParent()).removeView(dock);
         dock = null;
@@ -221,11 +251,19 @@ final class LiveKeyboard {
         FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         position.setMargins(activity.dp(8), 0, activity.dp(8), activity.dp(4));
         root.addView(dock, position);
+        EditText editor = input;
+        Draft previous = draft;
+        clearDraft();
+        if (previous!=null && field.equals(previous.field) && SystemClock.elapsedRealtime()-previous.time < 300000) {
+            editor.setText(previous.text);
+            editor.setSelection(editor.length());
+            if (previous.dirty) { dirty = true; next = "edit"; ui.post(flush); }
+        }
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int i, int count, int after) { }
             public void onTextChanged(CharSequence s, int i, int before, int count) { }
             public void afterTextChanged(Editable value) {
-                if (closing || input == null) return;
+                if (closing || input != editor) return;
                 dirty = true;
                 next = "edit";
                 // Do not debounce every letter. Coalesce only while the last value is in flight.
@@ -233,14 +271,15 @@ final class LiveKeyboard {
             }
         });
         input.setOnEditorActionListener((v, action, event) -> {
-            if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) finish("go");
+            if (v==input && (event == null || event.getAction() == KeyEvent.ACTION_DOWN)) finish("go");
             return true;
         });
-        EditText editor = input;
         editor.requestFocus();
         editor.postDelayed(() -> {
-            if (editor == input) activity.getSystemService(InputMethodManager.class)
-                .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+            if (editor == input && activity.visible() && editor.isAttachedToWindow()) {
+                try { activity.getSystemService(InputMethodManager.class).showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT); }
+                catch (RuntimeException e) { note("Toque no campo para digitar"); }
+            }
         }, 60);
     }
 
@@ -262,6 +301,7 @@ final class LiveKeyboard {
             note("Aguarde a reconexão");
             return;
         }
+        clearDraft();
         closing = true;
         next = action;
         input.setEnabled(false);
@@ -271,7 +311,7 @@ final class LiveKeyboard {
 
     private void send() {
         SSLSocket channel = socket;
-        if (!connected || channel == null || busy || next == null || input == null) return;
+        if (destroyed || !connected || channel == null || busy || next == null || input == null) return;
         busy = true;
         int epoch = generation;
         long request = awaiting = ++serial;
@@ -292,7 +332,7 @@ final class LiveKeyboard {
                 // Close keeps the most recent text too, even if the last edit was pending.
                 out.writeUTF("EDIT:" + request + ":ime25:" + session + ":" + action + ":" + value);
                 out.flush();
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 NetworkClose.later(channel);
             }
         });
@@ -327,7 +367,10 @@ final class LiveKeyboard {
             .setMessage("No projetor, abra o HY Mini e escolha Teclado. Ative e selecione HY Mini Teclado. Mantenha este controle aberto no celular.\n\nNão use para informações privadas.")
             .setPositiveButton(enabled ? "Desativar" : "Ativar", (d,i) -> {
                 activity.p.edit().putBoolean("live25", !enabled).apply();
-                if (enabled) pause(); else resume();
+                if (enabled) {
+                    activity.p.edit().putBoolean(InputChoice.AUTO,false).apply();
+                    pause();clearDraft();
+                } else resume();
             }).setNegativeButton("Voltar", null).show();
     }
 }

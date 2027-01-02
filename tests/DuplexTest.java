@@ -45,7 +45,7 @@ public final class DuplexTest {
                 if (!("FIELD:" + field).equals(received.poll(3, TimeUnit.SECONDS))) throw new AssertionError();
                 SSLSocket socket = client.get(3, TimeUnit.SECONDS);
                 DataOutputStream out = new DataOutputStream(socket.getOutputStream());
-                for (int i = 0; i < 200; i++) {
+                for (int i = 0; i < 4000; i++) {
                     String value = i % 2 == 0 ? "ação: café 😊 " + i : "";
                     long start = System.nanoTime();
                     out.writeUTF("EDIT:" + i + ":ime25:" + field + ":edit:" + value);
@@ -54,9 +54,9 @@ public final class DuplexTest {
                     if (!value.equals(text[0])) throw new AssertionError();
                     latency.add(System.nanoTime() - start);
                 }
-                out.writeUTF("EDIT:900:ime25:old:edit:late");
+                out.writeUTF("EDIT:5000:ime25:old:edit:late");
                 out.flush();
-                if (!"ACK:900:CLOSED".equals(received.poll(3, TimeUnit.SECONDS))) throw new AssertionError();
+                if (!"ACK:5000:CLOSED".equals(received.poll(3, TimeUnit.SECONDS))) throw new AssertionError();
                 // Simulate transport being interrupted while holding the editor open.
                 FieldEvents.stop();
                 reader.get(3, TimeUnit.SECONDS);

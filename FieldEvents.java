@@ -89,8 +89,8 @@ final class FieldEvents {
         }
 
         void close() {
-            if (closed) return;
-            closed = true;
+            synchronized (this) { if (closed) return; closed=true; }
+
             NetworkClose.later(socket);
             synchronized (FieldEvents.class) {
                 if (subscriber == this) {
