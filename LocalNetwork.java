@@ -18,7 +18,7 @@ final class LocalNetwork extends ConnectivityManager.NetworkCallback {
         manager = activity.getSystemService(ConnectivityManager.class);
         refresh = () -> {
             if (registered && activity.screen == 2 && activity.p.contains("token"))
-                activity.search("", false);
+                activity.checkLocalNetwork();
         };
     }
 

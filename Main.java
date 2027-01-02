@@ -260,6 +260,19 @@ public class Main extends Activity {
   send("pair",c);
  }
  void key(LinearLayout r,String title,String op){button(r,title,false,()->command(op));}
+ // Wi-Fi callbacks may arrive even while the paired peer remains reachable.
+ void checkLocalNetwork(){
+  if(searching)return;
+  if(address.isEmpty()||identity.isEmpty()){search("",false);return;}
+  final int v=version;
+  String dest=address, expected=identity, auth=p.getString("token","");
+  work.execute(()->{
+   try{
+    if(Link.request(dest,expected,auth,"ping").startsWith("Conectado"))return;
+   }catch(Exception ignored){}
+   runOnUiThread(()->{if(v==version&&screen==2&&!searching)search("",false);});
+  });
+ }
  void search(String ip,boolean pairing){
   live.reset();
   adb.reset();

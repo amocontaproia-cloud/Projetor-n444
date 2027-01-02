@@ -36,7 +36,7 @@ ADB clássico transmite sem criptografia e permite ações de depuração. Nunca
 
 ## Descoberta automática
 
-O celular identifica o receptor pelo vínculo salvo, consulta a configuração que o Android permite ler e escuta os anúncios de serviço do ADB. A busca aceita apenas o endereço do projetor pareado. Na troca de Wi-Fi ou de Ethernet, o celular procura novamente o receptor enquanto o controle está aberto.
+O celular identifica o receptor pelo vínculo salvo, consulta a configuração que o Android permite ler e escuta os anúncios de serviço do ADB. A busca aceita apenas o endereço do projetor pareado. Na troca de Wi-Fi ou de Ethernet, o celular verifica o receptor atual. Só refaz a busca se o vínculo não responder, evitando derrubar uma sessão saudável.
 
 A preferência é a porta clássica anunciada, seguida da configuração do projetor e da última porta confirmada. Sem essas informações, o aplicativo tenta 5555 se não houver anúncio de ADB moderno. Uma porta anunciada como TLS ou pareamento nunca é selecionada automaticamente para ADB clássico. A configuração do Android pode estar oculta ou desatualizada. Somente “ADB ativo” confirma que o teste foi aceito.
 
