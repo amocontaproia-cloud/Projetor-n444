@@ -63,7 +63,7 @@ class Link {
   SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket();
   String phase="Rede";
   try{
-   s.connect(new InetSocketAddress(ip,port),2500);s.setSoTimeout(5500);
+   s.connect(new InetSocketAddress(ip,port),2500);s.setTcpNoDelay(true);s.setKeepAlive(true);s.setSoTimeout(5500);
    phase="TLS";
    s.setEnabledProtocols(protocols(s.getSupportedProtocols(),compat));
    try{s.startHandshake();}catch(IOException e){

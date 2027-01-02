@@ -90,6 +90,7 @@ class Remote {
   r=line(panel,58);add(r,"prev","Anterior");add(r,"play","Reproduzir ou pausar");add(r,"next","Próximo");add(r,"apps","Aplicativos");
   r=line(panel,56);item(r,"app:youtube","YouTube","YouTube");item(r,"app:netflix","Netflix","NETFLIX");item(r,"app:prime","Prime Video","prime");add(r,"settings","Ajustes");
   a.setContentView(root);
+  a.live.attach(root);
  }
  static void list(Main a,String response){
   ArrayList<String> labels=new ArrayList<>(),packages=new ArrayList<>();

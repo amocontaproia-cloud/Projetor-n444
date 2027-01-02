@@ -120,7 +120,7 @@ public class Main extends Activity {
    if(i==5){
     String result=Hub.ready?"Teste local concluído.":Hub.status;
     if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
-    new AlertDialog.Builder(this).setTitle("HY Mini 2.5").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
+    new AlertDialog.Builder(this).setTitle("HY Mini 2.6").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
    }
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
@@ -294,6 +294,7 @@ public class Main extends Activity {
  }
  Keyboard keyboard;
  static volatile Main foreground;
+ @Override public void onBackPressed(){if(!live.back())super.onBackPressed();}
  protected void onResume(){super.onResume();foreground=this;live.resume();}
  protected void onPause(){live.pause();if(foreground==this)foreground=null;super.onPause();}
  void bluetooth(){

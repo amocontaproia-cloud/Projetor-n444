@@ -80,8 +80,10 @@ public class Hub extends Service {
      phase="Leitura";
      DataInputStream in=new DataInputStream(client.getInputStream());
      String auth=in.readUTF(), op=in.readUTF();
-     if(op.equals("watch25") && paired(auth)){
-      FieldEvents.subscribe(client,()->paired(auth));
+     if((op.equals("watch25") || op.equals("watch26")) && paired(auth)){
+      client.setTcpNoDelay(true);
+      FieldEvents.subscribe(client,()->paired(auth),op.equals("watch26")
+       ? command->ProjectorIme.receive(auth,command) : null);
       client=null;
       continue;
      }

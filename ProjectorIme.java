@@ -110,16 +110,17 @@ public final class ProjectorIme extends InputMethodService {
         EditorInfo info = getCurrentInputEditorInfo();
         if (!allowed(info) || target == null || target != getCurrentInputConnection()
                 || !isInputViewShown()) return "CLOSED";
-        if ("close".equals(operation)) {
-            target.finishComposingText();
-        } else {
-            if (!"edit".equals(operation) && !"go".equals(operation)) return "INVALID";
-            if (!draft.equals(text)) {
-                if (!target.setComposingText(text, 1)) return "ERROR";
-                draft = text;
-            }
-            if ("edit".equals(operation)) return "OK";
-            target.finishComposingText();
+        boolean go = "go".equals(operation);
+        boolean edit = "edit".equals(operation);
+        boolean close = "close26".equals(operation);
+        if (!go && !edit && !close && !"close".equals(operation)) return "INVALID";
+        if ((go || edit || close) && !draft.equals(text)) {
+            if (!target.setComposingText(text, 1)) return "ERROR";
+            draft = text;
+        }
+        if (edit) return "OK";
+        target.finishComposingText();
+        if (go) {
             int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
             if (info.actionLabel != null && info.actionId != 0) action = info.actionId;
             if (action <= EditorInfo.IME_ACTION_NONE || !target.performEditorAction(action)) {

@@ -1,4 +1,4 @@
-# HY Mini 2.5
+# HY Mini 2.6
 
 Atualize o mesmo APK nos dois aparelhos. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
 
@@ -7,6 +7,10 @@ Atualize o mesmo APK nos dois aparelhos. Se for a primeira instalação, escolha
 1. Atualize os dois aparelhos. Apenas no projetor, abra Teclado → 1. Ativar e habilite HY Mini Teclado no Android. Volte ao aplicativo e abra Teclado → 2. Escolher para selecioná-lo. Se a lista do fabricante for diferente, procure Idioma e entrada ou Teclado virtual. Um teclado pode interagir com o que você digita. Ative apenas se confiar no aplicativo.
 2. Deixe o controle aberto no celular e entre numa pesquisa no projetor com qualquer controle. Quando aparecer “Digite no celular”, use o teclado do telefone. Toque em Pesquisar para concluir. Fechar encerra a edição sem desfazer o texto já enviado.
 3. Para voltar ao teclado anterior, use Trocar teclado na projeção ou Teclado → 2. Escolher. Opções → Teclado automático no celular pausa os avisos, sem mudar o teclado do Android.
+
+## Digitação rápida na versão 2.6
+
+No celular, a pesquisa aparece numa barra integrada logo acima do teclado do Android. O X fecha a edição e a tecla de pesquisa ou o botão de confirmação envia a ação do campo. O texto é enviado assim que muda, com apenas um estado aguardando confirmação. Se você digitar rapidamente, o próximo envio contém a edição mais recente. A conexão TLS permanece aberta durante o uso em primeiro plano e transporta tanto os eventos do projetor como os textos, sem abrir uma conexão por tecla. Ao perder a conexão, o celular mantém o texto em memória e tenta reconectar. Só reenvia a edição para o mesmo identificador de campo; uma pesquisa de entrega incerta deve ser confirmada pelo usuário. A sincronização para ao sair do aplicativo.
 
 O teclado do projetor avisa o celular pareado quando o Android abre ou fecha um campo de texto compatível. A sessão usa TLS local, independente do ADB e da acessibilidade. Só o trecho digitado no celular é sincronizado. Texto preexistente não é lido ou espelhado. Use um campo vazio para começar. O painel não recebe campos identificados como senha, campos numéricos ou privados. Não digite segredos. Alguns apps usam teclados próprios ou ignoram a composição de texto do Android. Nesses casos o modo automático pode não funcionar. O botão manual de teclado continua disponível com acessibilidade.
 

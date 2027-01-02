@@ -51,33 +51,57 @@ public final class EditorTest extends Activity {
             }
             String host = Link.lanes().get(0).getAddress().getHostAddress();
             String token = getSharedPreferences("hy",0).getString("guest","");
-            Link.contact(host, Link.PORT, Hub.id, token, "watch25", false, new Link.Observer() {
+            Link.contact(host, Link.PORT, Hub.id, token, "watch26", false, new Link.Observer() {
                 SSLSocket channel;
                 public void opened(SSLSocket value) { channel = value; }
+                String prefix;
+                int step;
+                long start;
+                final String[] values = {"Filmes", "Filmes de ação!", "Filmes de ação", "", "ação: café"};
+                void send(String action, String value) throws IOException {
+                    java.io.DataOutputStream out = new java.io.DataOutputStream(channel.getOutputStream());
+                    out.writeUTF("EDIT:" + step + ":" + prefix + action + ":" + value);
+                    out.flush();
+                }
+                void checkText(String expected) throws Exception {
+                    java.util.concurrent.FutureTask<String> actual = new java.util.concurrent.FutureTask<>(
+                        () -> field.getText().toString());
+                    runOnUiThread(actual);
+                    if (!expected.equals(actual.get(2, java.util.concurrent.TimeUnit.SECONDS)))
+                        throw new IOException("editor mismatch");
+                }
                 public void changed(String event) throws IOException {
-                    if (event.equals("FIELD:-")) return;
                     try {
-                        Thread.sleep(650);
-                        String prefix = "ime25:" + event.substring(6) + ":";
-                        for (String value : new String[]{"Filmes", "Filmes de ação!", "Filmes de ação", "", "ação: café"}) {
-                            String reply = Link.request(host, Hub.id, token, prefix+"edit:"+value);
-                            if (!reply.equals("OK")) throw new IOException(reply);
-                            Thread.sleep(320);
-                            java.util.concurrent.FutureTask<String> actual = new java.util.concurrent.FutureTask<>(
-                                () -> field.getText().toString());
-                            runOnUiThread(actual);
-                            if (!value.equals(actual.get())) throw new IOException("editor mismatch");
+                        if (event.startsWith("FIELD:")) {
+                            if (prefix == null && !event.equals("FIELD:-")) {
+                                prefix = "ime25:" + event.substring(6) + ":";
+                                start = System.nanoTime();
+                                send("edit", values[0]);
+                            }
+                            return;
                         }
-                        String reply = Link.request(host, Hub.id, token, prefix+"go:ação: café");
-                        Thread.sleep(500);
-                        if (!submitted || !reply.equals("OK")) throw new IOException("search action");
-                        if (!Link.request(host, Hub.id, token, prefix+"edit:late").equals("CLOSED"))
-                            throw new IOException("stale field");
-                        runOnUiThread(() -> state.setText("Editor PASS"));
+                        if (!event.equals("ACK:" + step + ":" + (step == 6 ? "CLOSED" : "OK")))
+                            throw new IOException(event);
+                        if (step < values.length) {
+                            checkText(values[step]);
+                            step++;
+                            if (step < values.length) send("edit", values[step]);
+                            else send("go", values[values.length - 1]);
+                        } else if (step == 5) {
+                            if (!submitted) throw new IOException("search action");
+                            step++;
+                            send("edit", "late");
+                        } else {
+                            long ms = (System.nanoTime() - start) / 1000000;
+                            runOnUiThread(() -> state.setText("Editor PASS · " + ms + " ms"));
+                            channel.close();
+                        }
                     } catch (Exception e) {
                         runOnUiThread(() -> state.setText("FAIL " + e.getMessage()));
-                    } finally { channel.close(); }
+                        channel.close();
+                    }
                 }
+
             });
         } catch (Exception ignored) { }
     }
