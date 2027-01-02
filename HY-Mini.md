@@ -1,6 +1,14 @@
-# HY Mini 2.4
+# HY Mini 2.5
 
 Atualize o mesmo APK nos dois aparelhos. Se for a primeira instalação, escolha No projetor e No celular na mesma rede, compare os identificadores e digite o código de seis dígitos. A busca usa NSD e UDP, com alternativa por IP nas opções.
+
+## Pesquisa automática
+
+1. Atualize os dois aparelhos. Apenas no projetor, abra Teclado → 1. Ativar e habilite HY Mini Teclado no Android. Volte ao aplicativo e abra Teclado → 2. Escolher para selecioná-lo. Se a lista do fabricante for diferente, procure Idioma e entrada ou Teclado virtual. Um teclado pode interagir com o que você digita. Ative apenas se confiar no aplicativo.
+2. Deixe o controle aberto no celular e entre numa pesquisa no projetor com qualquer controle. Quando aparecer “Digite no celular”, use o teclado do telefone. Toque em Pesquisar para concluir. Fechar encerra a edição sem desfazer o texto já enviado.
+3. Para voltar ao teclado anterior, use Trocar teclado na projeção ou Teclado → 2. Escolher. Opções → Teclado automático no celular pausa os avisos, sem mudar o teclado do Android.
+
+O teclado do projetor avisa o celular pareado quando o Android abre ou fecha um campo de texto compatível. A sessão usa TLS local, independente do ADB e da acessibilidade. Só o trecho digitado no celular é sincronizado. Texto preexistente não é lido ou espelhado. Use um campo vazio para começar. O painel não recebe campos identificados como senha, campos numéricos ou privados. Não digite segredos. Alguns apps usam teclados próprios ou ignoram a composição de texto do Android. Nesses casos o modo automático pode não funcionar. O botão manual de teclado continua disponível com acessibilidade.
 
 ## Estabilidade do controle
 

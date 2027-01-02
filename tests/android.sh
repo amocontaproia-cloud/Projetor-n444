@@ -25,7 +25,14 @@ adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# The host-only fixture is built after the release APK has been archived.
+cp AndroidManifest.xml "$RUNNER_TEMP/base.xml"
+cp tests/EditorTest.java .
+sed -i '/<application /a <activity android:name=".EditorTest" android:exported="true"/>' AndroidManifest.xml
+bash build.sh
 adb install HY-Mini.apk
+mv "$RUNNER_TEMP/base.xml" AndroidManifest.xml
+rm EditorTest.java
 # Use the same code in a second sandbox with a separate Android UID.
 sed -i 's/package="dev.lusecurity.hymini"/package="dev.lusecurity.controller"/;s/android:name="\./android:name="dev.lusecurity.hymini./g' AndroidManifest.xml
 bash build.sh

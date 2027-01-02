@@ -57,7 +57,7 @@ public class Hub extends Service {
   new Thread(this::serve).start();
  }
  public int onStartCommand(Intent i,int flags,int start){return START_STICKY;}
- public void onDestroy(){running=false;ready=false;if(discovery!=null)discovery.unpublish();if(lock!=null&&lock.isHeld())lock.release();cancel();close();super.onDestroy();}
+ public void onDestroy(){running=false;ready=false;FieldEvents.stop();if(discovery!=null)discovery.unpublish();if(lock!=null&&lock.isHeld())lock.release();cancel();close();super.onDestroy();}
  void close(){try{if(ss!=null)ss.close();}catch(Exception ignored){}if(udp!=null)udp.close();}
  void serve(){
   try{
@@ -70,7 +70,9 @@ public class Hub extends Service {
    status="";diagnostic="";ready=true;listenForDiscovery();
    while(running){
     String phase="TLS";
-    try(Socket client=ss.accept()){
+    Socket client=null;
+    try{
+     client=ss.accept();
      if(!client.getInetAddress().isSiteLocalAddress())continue;
      client.setSoTimeout(5500);
      ((javax.net.ssl.SSLSocket)client).startHandshake();
@@ -78,10 +80,16 @@ public class Hub extends Service {
      phase="Leitura";
      DataInputStream in=new DataInputStream(client.getInputStream());
      String auth=in.readUTF(), op=in.readUTF();
+     if(op.equals("watch25") && paired(auth)){
+      FieldEvents.subscribe(client,()->paired(auth));
+      client=null;
+      continue;
+     }
      DataOutputStream out=new DataOutputStream(client.getOutputStream());
      phase="Resposta";
      out.writeUTF(handle(auth,op));out.flush();phase="Fim";
     }catch(Exception e){if(ss.isClosed())break;if(!phase.equals("Fim"))diagnostic=phase+" · "+Link.detail(e);}
+    finally{if(client!=null)try{client.close();}catch(IOException ignored){}}
    }
   }catch(Exception e){status="Teste local · "+Link.detail(e);stopSelf();}
   finally{close();}
@@ -95,11 +103,15 @@ public class Hub extends Service {
    }
   }catch(Exception e){break;}
  }
+ boolean paired(String auth){
+  return running && prefs.getBoolean("host",false) && auth.length()==64 && auth.equals(prefs.getString("guest",""));
+ }
  String handle(String auth,String op){
   if(!running||!prefs.getBoolean("host",false))return "Inativo";
   if(op.equals("probe")&&auth.isEmpty())return "HY13 "+id;
   if(op.equals("pair"))return exchange(prefs,auth);
   if(auth.length()!=64||!auth.equals(prefs.getString("guest","")))return "Pareie novamente";
+  if(op.startsWith("ime25:"))return ProjectorIme.receive(auth,op);
   AudioManager m=getSystemService(AudioManager.class);
   switch(op){
    case "+":case "-":case "mute":

@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 public class Main extends Activity {
  final int blue=0xffb1d7ff, dark=0xff101720, white=0xfff3f6ff;
  LocalNetwork localNetwork;
+ final LiveKeyboard live = new LiveKeyboard(this);
  final AdbMode adb = new AdbMode(this);
  SharedPreferences p;
  LinearLayout body;
@@ -40,6 +41,7 @@ public class Main extends Activity {
  }
  void page(int n,String title){
   localNetwork.stop();
+  live.reset();
   adb.reset();
   if(n!=2&&keyboard!=null){keyboard.close();keyboard=null;}
   if(finder!=null)finder.stopped=true;
@@ -102,6 +104,7 @@ public class Main extends Activity {
   button(actions,"Ativar controle",true,()->confirm("Ative HY Mini Controle em Acessibilidade neste projetor. O serviço pode ler a janela ativa e executar os comandos do celular pareado. Não envia o conteúdo dos campos ao celular.",()->{
    Access.show(this);
   })).requestFocus();
+  button(actions,"Teclado",false,()->KeyboardSetup.show(this));
   button(actions,"Opções",false,this::hostMenu);
   tick();
  }
@@ -117,7 +120,7 @@ public class Main extends Activity {
    if(i==5){
     String result=Hub.ready?"Teste local concluído.":Hub.status;
     if(!Hub.diagnostic.isEmpty())result+="\nÚltima tentativa (inclui busca por IP)\n"+Hub.diagnostic;
-    new AlertDialog.Builder(this).setTitle("HY Mini 2.1").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
+    new AlertDialog.Builder(this).setTitle("HY Mini 2.5").setMessage(result+"\n"+Access.report(this)).setPositiveButton("OK",null).show();
    }
    if(i==0){Hub.generate();tick();}
    if(i==1)showIp();
@@ -190,6 +193,7 @@ public class Main extends Activity {
   java.util.LinkedHashMap<String,Runnable> actions = new java.util.LinkedHashMap<>();
   if(saved){
    actions.put("Internet ADB", adb::settings);
+   actions.put("Teclado automático",live::options);
    actions.put("Teclado Bluetooth", this::bluetooth);
    actions.put("Diagnóstico do projetor", () -> command("report"));
    actions.put("Memória disponível", () -> command("ram"));
@@ -257,6 +261,7 @@ public class Main extends Activity {
  }
  void key(LinearLayout r,String title,String op){button(r,title,false,()->command(op));}
  void search(String ip,boolean pairing){
+  live.reset();
   adb.reset();
   if(finder!=null)finder.stopped=true;
   Discovery find=new Discovery(this);finder=find;
@@ -289,8 +294,8 @@ public class Main extends Activity {
  }
  Keyboard keyboard;
  static volatile Main foreground;
- protected void onResume(){super.onResume();foreground=this;}
- protected void onPause(){if(foreground==this)foreground=null;super.onPause();}
+ protected void onResume(){super.onResume();foreground=this;live.resume();}
+ protected void onPause(){live.pause();if(foreground==this)foreground=null;super.onPause();}
  void bluetooth(){
   if(Build.VERSION.SDK_INT<28){message("O celular precisa de Android 9 ou superior");return;}
   if(keyboard==null)keyboard=new Keyboard(this);
@@ -327,7 +332,7 @@ public class Main extends Activity {
       if(result.equals("Pareie novamente"))forget();
       if(op.equals("ping")&&result.startsWith("Conectado")){
        p.edit().putString("ip",dest).apply();
-       if(expected.equals(p.getString("id","")))adb.verified(dest);
+       if(expected.equals(p.getString("id",""))){adb.verified(dest);live.verified(dest);}
       }
      }
     });
@@ -338,5 +343,5 @@ public class Main extends Activity {
    });}
   });
  }
- protected void onDestroy(){localNetwork.stop();adb.destroy();if(keyboard!=null)keyboard.close();if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
+ protected void onDestroy(){live.destroy();localNetwork.stop();adb.destroy();if(keyboard!=null)keyboard.close();if(finder!=null)finder.stopped=true;version++;timer.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
 }

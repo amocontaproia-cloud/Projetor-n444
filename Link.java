@@ -36,6 +36,13 @@ class Link {
   return contact(ip,PORT,expected,auth,op,false);
  }
  static String contact(String ip,int port,String expected,String auth,String op,boolean compat)throws Exception{
+  return contact(ip,port,expected,auth,op,compat,null);
+ }
+ interface Observer {
+  void opened(SSLSocket socket) throws IOException;
+  void changed(String message) throws IOException;
+ }
+ static String contact(String ip,int port,String expected,String auth,String op,boolean compat,Observer observer)throws Exception{
   final boolean probe=op.equals("probe") && expected.isEmpty() && auth.isEmpty();
   if(!probe && expected.isEmpty())throw new Failure("Identidade ausente",null);
   String[] presented=new String[1];
@@ -64,17 +71,23 @@ class Link {
     if(!probe&&presented[0]!=null&&!expected.equals(presented[0]))throw new Failure("ID mudou de "+shortId(expected)+" para "+shortId(presented[0])+". Nenhum código enviado.",e);
     if(!compat&&Arrays.asList(s.getEnabledProtocols()).contains("TLSv1.3")){
      try{s.close();}catch(Exception ignored){}
-     return contact(ip,port,expected,auth,op,true);
+     return contact(ip,port,expected,auth,op,true,observer);
     }
     throw e;
    }
    String actual=pin((X509Certificate)s.getSession().getPeerCertificates()[0]);
    if(!probe&&!expected.equals(actual))throw new Failure("Não foi possível confirmar o ID.",null);
+   if(observer!=null)observer.opened(s);
    phase="Envio";
    DataOutputStream out=new DataOutputStream(s.getOutputStream());
    out.writeUTF(auth);out.writeUTF(op);out.flush();
    phase="Resposta";
-   String reply=new DataInputStream(s.getInputStream()).readUTF();
+   DataInputStream stream=new DataInputStream(s.getInputStream());
+   if(observer!=null){
+    s.setSoTimeout(28000);
+    while(true)observer.changed(stream.readUTF());
+   }
+   String reply=stream.readUTF();
    if(probe){
     if(!reply.equals("HY13 "+actual))throw new Failure("Confirme se o projetor usa o HY Mini 1.3.",null);
     return actual;
